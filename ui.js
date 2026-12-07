@@ -692,6 +692,7 @@
     var h = '<section class="panel"><h2>Синхронізація між пристроями</h2><p class="sub" style="margin:0 0 10px">Ваші списки зберігаються у вашому Google Диску через власний скрипт. Однакові адреса й секретне слово на двох телефонах дають однакові списки.</p>';
     h += '<form data-form="sync"><label class="fl" for="syncurl">Адреса скрипта</label><input type="text" id="syncurl" name="syncurl" value="' + esc(so.url) + '" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="none" spellcheck="false">' +
       '<label class="fl" for="synccode">Секретне слово</label><input type="password" id="synccode" name="synccode" value="' + esc(so.code) + '" autocomplete="off" autocapitalize="none" spellcheck="false"><p style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" type="submit">Зберегти</button><button class="btn ghost sm" type="button" data-act="syncnow"' + (so.url && so.code ? '' : ' disabled') + '>' + ic('refresh', 'sm') + 'Синхронізувати</button></p></form>';
+    if (!ui.syncMsg && ui.syncErr) h += '<p class="er-t" role="status" style="margin:10px 0 0">Остання автосинхронізація не вдалася: ' + esc(ui.syncErr) + '</p>';
     if (ui.syncMsg) h += '<p class="' + (ui.syncMsg.ok ? 'ok' : 'er-t') + '" role="status" style="margin:10px 0 0">' + esc(ui.syncMsg.text) + '</p>';
     if (so.at) h += '<p class="fine">Остання синхронізація: ' + esc(new Date(so.at).toLocaleString('uk-UA', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })) + '. Додаток синхронізується й сам, коли ви його відкриваєте.</p>';
     h += '<p class="fine">Адреса й слово зберігаються лише на цьому пристрої та не потрапляють у копію даних.</p>';
@@ -1892,15 +1893,31 @@
     F.init();
     F.on(function () { render(); });
     // тиха синхронізація під час відкриття й коли додаток ховається
-    var autoSync = function () { var so = F.syncOf(); if (!so.url || !so.code || ui.syncBusy || FB.now() - so.at < 30000) return; ui.syncBusy = true; F.syncNow().then(function () { ui.syncBusy = false; render(); }, function () { ui.syncBusy = false; }).then(function () { return F.autoBackup(); }).then(function (r) { if (r && ui.tab === 'more') render(); }, function () { /* спробуємо наступного разу */ }); };
+    // Тиха синхронізація: при відкритті, при поверненні в додаток, після мережі, кожні 3 хв і через кілька секунд після будь-якої зміни
+    var syncLast = 0, syncAgain = false, syncTimer = 0;
+    var autoSync = function (force) {
+      var so = F.syncOf(); if (!so.url || !so.code) return;
+      if (ui.syncBusy) { syncAgain = true; return; }
+      if (!force && FB.now() - syncLast < 20000) return;
+      ui.syncBusy = true; syncLast = FB.now();
+      F.syncNow().then(function (r) { ui.syncBusy = false; ui.syncErr = ''; if (r && (r.added || r.updated || r.removed)) render(); }, function (e) { ui.syncBusy = false; ui.syncErr = F.describeError(e); })
+        .then(function () { return F.autoBackup(); }).then(function (r) { if (r && ui.tab === 'more') render(); }, function () { /* спробуємо наступного разу */ })
+        .then(function () { if (syncAgain) { syncAgain = false; syncSoon(2000); } });
+    };
+    var syncSoon = function (ms) { clearTimeout(syncTimer); syncTimer = setTimeout(function () { autoSync(true); }, ms); };
+    var lastSeq = F.changeSeq();
+    F.on(function () { var q = F.changeSeq(); if (q !== lastSeq) { lastSeq = q; if (!ui.syncBusy) syncSoon(4000); else syncAgain = true; } });
+    window.addEventListener('online', function () { autoSync(true); });
+    window.addEventListener('focus', function () { autoSync(false); });
+    setInterval(function () { if (document.visibilityState === 'visible') autoSync(false); }, 180000);
     try { ui.hideSeen = localStorage.getItem('kinoman_hide_seen') === '1'; } catch (e) { /* без збереження */ }
     var hv = ''; try { hv = localStorage.getItem('kinoman_home_view') || ''; } catch (e) { /* без збереження */ }
     // без збереженого вибору: «Моє», якщо там щось є, інакше каталог
     ui.homeView = hv === 'mine' || hv === 'cat' ? hv : (F.list('watching').length || F.newEpisodes().length || F.newSeasons().length || F.marathons().length || F.upcoming().length || F.colList().length ? 'mine' : 'cat');
-    setTimeout(autoSync, 800);
+    setTimeout(function () { autoSync(true); }, 800);
     setTimeout(function () { F.refreshFollowed(8).then(function (n) { if (n) render(); }, function () { /* без інтернету */ }); }, 4000);
     setTimeout(function () { if (F.tmdbKeyOf()) F.refreshSeries(6).then(function (n) { if (n) render(); }, function () { /* без інтернету */ }).then(function () { return F.fillTmdbIds(8); }).then(function (n) { if (n) render(); }, function () { /* без інтернету */ }); warmPosters(); }, 2500);
-    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') autoSync(); });
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') { clearTimeout(syncTimer); autoSync(true); } else autoSync(false); });
     document.addEventListener('click', function (e) {
       var el = e.target.closest('[data-act]');
       if (!el) return;

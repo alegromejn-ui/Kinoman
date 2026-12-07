@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var KEY = 'kino_state_v1';
-  var VERSION = 'v56';
+  var VERSION = 'v57';
   var FB = window.FB = {
     fetch: function (u, o) { return window.fetch(u, o); },
     jsonp: jsonpRequest,
@@ -1384,13 +1384,22 @@
     if (!o || o.ok !== true) { var e3 = err(o && o.error === 'code' ? 'SYNC_CODE' : o && o.error === 'action' ? 'SYNC_OLD' : o && o.error === 'nofile' ? 'BAK_NOFILE' : 'SYNC_BAD'); throw e3; }
     return o;
   }
-  async function syncNow() {
-    if (!S.sync.url || !S.sync.code) throw err('NEED_SYNC');
-    var got = await syncCall({ action: 'get', code: S.sync.code });
-    var r = { added: 0, updated: 0, removed: 0 };
-    if (got.data && typeof got.data === 'object') { if (got.data.app !== 'kino') throw err('SYNC_BAD'); r = mergeIn(got.data); }
-    await syncCall({ action: 'put', code: S.sync.code, data: payload() });
-    S.sync.at = FB.now(); save(); return r;
+  var syncFlight = null, pushedSeq = -1;
+  // Одна синхронізація за раз: ручна й автоматична не перетинаються
+  function syncNow() {
+    if (!S.sync.url || !S.sync.code) return Promise.reject(err('NEED_SYNC'));
+    if (syncFlight) return syncFlight;
+    syncFlight = (async function () {
+      var got = await syncCall({ action: 'get', code: S.sync.code });
+      var r = { added: 0, updated: 0, removed: 0 };
+      if (got.data && typeof got.data === 'object') { if (got.data.app !== 'kino') throw err('SYNC_BAD'); r = mergeIn(got.data); save(true); }
+      // нічого не змінилося ні тут, ні там: зайвий запис у Google не потрібен
+      if (pushedSeq !== saveSeq || r.added || r.updated || r.removed) { await syncCall({ action: 'put', code: S.sync.code, data: payload() }); }
+      S.sync.at = FB.now(); save(true); pushedSeq = saveSeq; return r;
+    })();
+    var done = function () { syncFlight = null; };
+    syncFlight.then(done, done);
+    return syncFlight;
   }
   function describeSyncError(e) {
     var c = e && e.code;
@@ -1424,7 +1433,7 @@
   }
 
   Object.assign(FB, {
-    VERSION: VERSION, init: init, on: on, save: save, isSaveFailed: function () { return saveFailed; },
+    VERSION: VERSION, changeSeq: function () { return saveSeq; }, init: init, on: on, save: save, isSaveFailed: function () { return saveFailed; },
     newEpisodes: newEpisodes, newSeasons: newSeasons, hasNewSeason: hasNewSeason, skipSeason: skipSeason, markEpisodeSeen: markEpisodeSeen, upcoming: upcoming, refreshSeries: refreshSeries, duoPick: duoPick, records: records, ymd: ymd,
     discover: discover, person: person, findPerson: findPerson, ageOf: ageOf, followed: followed, isFollowed: isFollowed, setFollow: setFollow, refreshFollowed: refreshFollowed, folUpcoming: folUpcoming, advise: advise, findTmdb: findTmdb, colList: colList, addQuery: addQuery, queries: queries, clearQueries: clearQueries, status: status, recapOptions: recapOptions, recapOf: recapOf, aiRecap: aiRecap, imdbFor: imdbFor, isNope: isNope, setNope: setNope, nopeCount: nopeCount, clearNope: clearNope, toggleTwo: toggleTwo, toggleFam: toggleFam, hideGrpOn: hideGrpOn, setHideGrp: setHideGrp, aiReview: aiReview, reviewOf: reviewOf, addCol: addCol, renameCol: renameCol, removeCol: removeCol, toggleCol: toggleCol, colItems: colItems, nextForMe: nextForMe, epCode: epCode, yearStats: yearStats, syncOf: syncOf, setSync: setSync, syncNow: syncNow, mergeIn: mergeIn,
     collName: collName, tmdbCollection: tmdbCollection, searchMarathons: searchMarathons, aiMarathon: aiMarathon, saveMarathon: saveMarathon, removeMarathon: removeMarathon, marathons: marathons, marathonOf: marathonOf,
