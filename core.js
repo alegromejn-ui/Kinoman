@@ -39,6 +39,8 @@
       seasons[k] = x.seasons[k].slice(0, 200).map(function (e) { return { n: Number(e.n) || 0, title: String(e.title || '').slice(0, 120), rating: e.rating == null ? null : num(e.rating), released: String(e.released || '').slice(0, 20) }; }).filter(function (e) { return e.n > 0; });
     });
     var watched = {}; if (x.watched && typeof x.watched === 'object') Object.keys(x.watched).slice(0, 4000).forEach(function (k) { if (/^\d{1,3}x\d{1,4}$/.test(k) && x.watched[k]) watched[k] = 1; });
+    // wt: коли позначку серії ставили або знімали — щоб синхронізація не губила й не воскрешала позначки
+    var wt = {}; if (x.wt && typeof x.wt === 'object') Object.keys(x.wt).slice(0, 6000).forEach(function (k) { var t = Number(x.wt[k]); if (/^\d{1,3}x\d{1,4}$/.test(k) && t > 0) wt[k] = Math.floor(t); });
     var my = Number(x.myRating); my = my >= 1 && my <= 10 ? Math.round(my) : null;
     return {
       id: x.id, title: String(x.title || '').slice(0, 200), year: String(x.year || '').slice(0, 12), type: typeOf(x.type), poster: validPoster(x.poster),
@@ -53,7 +55,7 @@
       xv: Number(x.xv) || 0, exAt: Number(x.exAt) || 0, cols: Array.isArray(x.cols) ? x.cols.map(String).filter(function (c) { return /^c[\w]{1,24}$/.test(c); }).slice(0, 50) : [],
       two: !!x.two, fam: !!x.fam, status: x.status === 'seen' ? 'seen' : x.status === 'watching' ? 'watching' : 'want', myRating: my, note: String(x.note || '').slice(0, 1000),
       addedAt: Number(x.addedAt) || 0, seenAt: Number(x.seenAt) || 0, updatedAt: Number(x.updatedAt) || 0, fetchedAt: Number(x.fetchedAt) || 0,
-      seasons: seasons, watched: watched
+      seasons: seasons, watched: watched, wt: wt
     };
   }
   function cleanCols(o) { var r = {}; if (o && typeof o === 'object') Object.keys(o).slice(0, 50).forEach(function (k) { var c = o[k]; if (/^c\w{1,24}$/.test(k) && c && String(c.name || '').trim()) r[k] = { name: String(c.name).trim().slice(0, 40), at: Number(c.at) || 0, upd: Number(c.upd) || Number(c.at) || 0, del: !!c.del }; }); return r; }
@@ -266,29 +268,6 @@
     if (ex.titleUk && !it.titleUk) it.titleUk = ex.titleUk;
     if (ex.plotUk && !it.plotUk) it.plotUk = ex.plotUk;
     it.updatedAt = stamp(it.updatedAt); save(true);
-  }
-  // Де дивитись: лише Київстар ТБ, за даними TMDB для України. Кеш у пам’яті на 6 годин.
-  var availCache = {};
-  var KS = /kyivstar|київстар|киевстар/i;
-  async function kyivstar(mt, tid) {
-    mt = mt === 'tv' ? 'tv' : 'movie'; tid = Math.floor(Number(tid));
-    if (!(tid > 0)) return null;
-    var key = mt + tid, c = availCache[key];
-    if (c && FB.now() - c.at < 21600000) return c.data;
-    var d = await tmdb('/' + mt + '/' + tid + '/watch/providers', {});
-    var ua = d && d.results && d.results.UA || {};
-    var has = function (k) { return (Array.isArray(ua[k]) ? ua[k] : []).some(function (p) { return p && KS.test(String(p.provider_name || '')); }); };
-    var out = { sub: has('flatrate'), free: has('free') || has('ads'), rent: has('rent'), buy: has('buy') };
-    out.found = out.sub || out.free || out.rent || out.buy;
-    availCache[key] = { at: FB.now(), data: out };
-    return out;
-  }
-  function kyivstarText(a) {
-    if (!a) return '';
-    if (!a.found) return 'Немає в Київстар ТБ';
-    if (a.sub) return 'У вашій підписці Київстар ТБ';
-    if (a.free) return 'Безкоштовно в Київстар ТБ';
-    return 'Київстар ТБ: ' + [a.rent ? 'оренда' : '', a.buy ? 'купівля' : ''].filter(Boolean).join(', ');
   }
   // Оцінки IMDb для обкладинок каталогу: лише ті, що вже відомі (списки й відкриті картки), без нових запитів до OMDb
   function capMap(m, n) { var ks = Object.keys(m); for (var i = 0; i < ks.length - n; i++) delete m[ks[i]]; }
@@ -895,18 +874,30 @@
   function epKey(s, e) { return s + 'x' + e; }
   function toggleEpisode(id, s, e) {
     var it = S.items[id]; if (!it) return; var k = epKey(s, e);
-    if (it.watched[k]) delete it.watched[k]; else it.watched[k] = 1;
+    setW(it, k, !it.watched[k]);
     it.updatedAt = stamp(it.updatedAt); save(true);
   }
   function setSeasonWatched(id, s, on) {
     var it = S.items[id]; var eps = it && it.seasons[String(s)]; if (!eps) return;
-    eps.forEach(function (e) { var k = epKey(s, e.n); if (on) it.watched[k] = 1; else delete it.watched[k]; });
+    eps.forEach(function (e) { var k = epKey(s, e.n); if (!it.watched[k] !== !on) setW(it, k, on); });
     it.updatedAt = stamp(it.updatedAt); save(true);
   }
   function seasonProgress(it, s) {
     var eps = it.seasons[String(s)] || []; var w = eps.filter(function (e) { return it.watched[epKey(s, e.n)]; }).length;
     return { watched: w, total: eps.length };
   }
+  function setW(it, k, on) { it.wt = it.wt || {}; it.wt[k] = stamp(it.wt[k]); if (on) it.watched[k] = 1; else delete it.watched[k]; }
+  // Позначки серій з двох пристроїв: по кожній серії виграє новіша зміна; старі позначки без часу — об’єднуються
+  function mergeWatched(a, b) {
+    var w = {}, t = {}, aw = a.watched || {}, bw = b.watched || {}, at = a.wt || {}, bt = b.wt || {}, keys = {};
+    [aw, bw, at, bt].forEach(function (o) { Object.keys(o).forEach(function (k) { keys[k] = 1; }); });
+    Object.keys(keys).forEach(function (k) {
+      var ta = at[k] || 0, tb = bt[k] || 0, on = ta > tb ? !!aw[k] : tb > ta ? !!bw[k] : !!(aw[k] || bw[k]);
+      if (on) w[k] = 1; if (ta || tb) t[k] = Math.max(ta, tb);
+    });
+    return { watched: w, wt: t };
+  }
+  function sameKeys(x, y) { var a = Object.keys(x), b = Object.keys(y); return a.length === b.length && a.every(function (k) { return !!y[k]; }); }
   function watchedCount(it) { return Object.keys(it.watched).length; }
 
   var SORTS = { added: 'Нещодавно додані', old: 'Давно додані', seen: 'Нещодавно переглянуті', title: 'За назвою', year: 'За роком', imdb: 'За рейтингом IMDb', mine: 'За моєю оцінкою', short: 'Спершу коротші' };
@@ -1083,7 +1074,7 @@
   }
   function hasNewSeason(it) { return !!(it && it.status === 'seen' && it.type === 'series' && it.doneS && airedSeason(it, 0) > it.doneS); }
   function skipSeason(id, to) { var it = S.items[id]; if (!it) return; it.doneS = to != null ? Math.max(0, Math.floor(Number(to)) || 0) : Math.max(it.doneS, airedSeason(it, 0)); it.updatedAt = stamp(it.updatedAt); save(); }
-  function markEpisodeSeen(id, s, e) { var it = S.items[id]; if (!it) return; it.watched[epKey(s, e)] = 1; it.updatedAt = stamp(it.updatedAt); save(); }
+  function markEpisodeSeen(id, s, e) { var it = S.items[id]; if (!it) return; setW(it, epKey(s, e), true); it.updatedAt = stamp(it.updatedAt); save(); }
   // Скоро: наступні серії й прем'єри фільмів з «Обраних»
   function upcoming() {
     var today = ymd(FB.now()), out = [];
@@ -1371,7 +1362,11 @@
     if (o.items && typeof o.items === 'object') Object.keys(o.items).slice(0, 5000).forEach(function (k) {
       var n = normalizeItem(o.items[k]); if (!n) return; var ex = S.items[n.id];
       if (S.gone[n.id] && S.gone[n.id] >= n.updatedAt) return;
-      if (!ex) { S.items[n.id] = n; added++; } else if (n.updatedAt > ex.updatedAt) { S.items[n.id] = n; updated++; }
+      if (!ex) { S.items[n.id] = n; added++; return; }
+      var mw = n.type === 'series' || ex.type === 'series' ? mergeWatched(ex, n) : null;
+      if (n.updatedAt > ex.updatedAt) { S.items[n.id] = n; updated++; }
+      else if (mw && !sameKeys(mw.watched, ex.watched)) updated++; // інша сторона має позначки, яких тут немає
+      if (mw) { S.items[n.id].watched = mw.watched; S.items[n.id].wt = mw.wt; }
     });
     Object.keys(S.gone).forEach(function (k) { var ex = S.items[k]; if (ex && S.gone[k] >= ex.updatedAt) { delete S.items[k]; removed++; } });
     mergeTwoCol();
@@ -1439,7 +1434,7 @@
     collName: collName, tmdbCollection: tmdbCollection, searchMarathons: searchMarathons, aiMarathon: aiMarathon, saveMarathon: saveMarathon, removeMarathon: removeMarathon, marathons: marathons, marathonOf: marathonOf,
     setArch: setArch, archived: archived, oldCount: oldCount, SORTS_FOR: SORTS_FOR,
     backupNow: backupNow, backupDue: backupDue, autoBackup: autoBackup, listBackups: listBackups, restoreBackup: restoreBackup,
-    keyOf: keyOf, setKey: setKey, tmdbKeyOf: tmdbKeyOf, setTmdbKey: setTmdbKey, tmdbExtras: tmdbExtras, setExtras: setExtras, kyivstar: kyivstar, kyivstarText: kyivstarText, tmdbImdbId: tmdbImdbId, charts: charts, setPlan: setPlan, setTmdbRef: setTmdbRef, tmdbStatus: tmdbStatus, isToon: isToon, tmdbItem: tmdbItem, toonWest: toonWest, setToonWest: setToonWest, studios: studios, studioDef: studioDef, fillTmdbIds: fillTmdbIds, collDefs: collDefs, collection: collection, premieres: premieres, COLL_GENRES: COLL_GENRES, COLL_AGES: COLL_AGES, CATS: CATS, suggest: suggest, testTmdb: testTmdb, tmdbImg: tmdbImg, gemKeyOf: gemKeyOf, setGemKey: setGemKey, foreignGemKey: foreignGemKey, useForeignGemKey: useForeignGemKey, translateItem: translateItem, setTranslation: setTranslation, testGemini: testGemini, genreUk: genreUk, countryUk: countryUk, langUk: langUk, dateUk: dateUk, hasCyrillic: hasCyrillic, search: search, details: details, loadSeason: loadSeason, testKey: testKey, describeError: describeError, toItem: toItem,
+    keyOf: keyOf, setKey: setKey, tmdbKeyOf: tmdbKeyOf, setTmdbKey: setTmdbKey, tmdbExtras: tmdbExtras, setExtras: setExtras, tmdbImdbId: tmdbImdbId, charts: charts, setPlan: setPlan, setTmdbRef: setTmdbRef, tmdbStatus: tmdbStatus, isToon: isToon, tmdbItem: tmdbItem, toonWest: toonWest, setToonWest: setToonWest, studios: studios, studioDef: studioDef, fillTmdbIds: fillTmdbIds, collDefs: collDefs, collection: collection, premieres: premieres, COLL_GENRES: COLL_GENRES, COLL_AGES: COLL_AGES, CATS: CATS, suggest: suggest, testTmdb: testTmdb, tmdbImg: tmdbImg, gemKeyOf: gemKeyOf, setGemKey: setGemKey, foreignGemKey: foreignGemKey, useForeignGemKey: useForeignGemKey, translateItem: translateItem, setTranslation: setTranslation, testGemini: testGemini, genreUk: genreUk, countryUk: countryUk, langUk: langUk, dateUk: dateUk, hasCyrillic: hasCyrillic, search: search, details: details, loadSeason: loadSeason, testKey: testKey, describeError: describeError, toItem: toItem,
     getItem: getItem, setStatus: setStatus, setMyRating: setMyRating, setNote: setNote, removeItem: removeItem, restoreItem: restoreItem, refresh: refresh,
     toggleEpisode: toggleEpisode, setSeasonWatched: setSeasonWatched, seasonProgress: seasonProgress, watchedCount: watchedCount,
     list: list, genres: genres, randomPick: randomPick, stats: stats, fmtMinutes: fmtMinutes, SORTS: SORTS, brief: brief,
