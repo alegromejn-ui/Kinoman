@@ -106,7 +106,8 @@
     });
     return n;
   }
-  function init() { if (!S) load(); var before = JSON.stringify(S.cols); mergeTwoCol(); if (JSON.stringify(S.cols) !== before) save(true); FB.state = S; }
+  // розділ ТБ прибрано: видаляємо збережений плейлист (у ньому особистий ключ провайдера)
+  function init() { try { localStorage.removeItem('kinoman_tv'); localStorage.removeItem('kinoman_tv_fav'); } catch (e) { /* сховище недоступне */ } if (!S) load(); var before = JSON.stringify(S.cols); mergeTwoCol(); if (JSON.stringify(S.cols) !== before) save(true); FB.state = S; }
 
 
   // ---------- Gemini (необов'язково): переклад пошуку й опису ----------
@@ -687,7 +688,7 @@
   }
   function describeError(e) {
     var c = e && e.code;
-    var g = describeGemError(e) || describeTmdbError(e) || describeSyncError(e) || describeTvError(e); if (g) return g;
+    var g = describeGemError(e) || describeTmdbError(e) || describeSyncError(e); if (g) return g;
     if (e && e.code === 'NO_IMDB') return 'Для цього тайтла в TMDB немає IMDb ID, тож відкрити його тут не вдасться.';
     if (c === 'NO_KEY') return 'Спершу додайте ключ OMDb у розділі «Ще».';
     if (c === 'INVALID_KEY') return 'OMDb не прийняв ключ. Перевірте, чи ви скопіювали його повністю і чи підтвердили його листом на пошті.';
@@ -1273,47 +1274,6 @@
     sagaBusy.then(function () { sagaBusy = null; }, function () { sagaBusy = null; });
     return sagaBusy;
   }
-  // ---------- IP-TV: ваш плейлист m3u ----------
-  // Плейлист (з особистим ключем провайдера) лежить лише в цьому браузері: не синхронізується й не потрапляє в копію
-  var TV_KEY = 'kinoman_tv', TV_FAV = 'kinoman_tv_fav', TV_MAX = 8000;
-  function tvAttr(line, name) { var m = new RegExp(name + '="([^"]*)"', 'i').exec(line); return m ? m[1].trim() : ''; }
-  function parseM3U(text) {
-    text = String(text || '').replace(/^﻿/, ''); if (!/#EXTM3U|#EXTINF/i.test(text.slice(0, 4000))) throw err('TV_BAD');
-    var lines = text.split(/\r?\n/), ch = [], cur = null, grp = '', head = /#EXTM3U([^\n]*)/i.exec(text), tvg = head ? (tvAttr(head[1], 'url-tvg') || tvAttr(head[1], 'x-tvg-url')).split(',')[0].trim() : '';
-    for (var i = 0; i < lines.length && ch.length < TV_MAX; i++) {
-      var l = lines[i].trim(); if (!l) continue;
-      if (/^#EXTINF/i.test(l)) { var c = l.indexOf(',', l.lastIndexOf('"') + 1); cur = { n: clean(c >= 0 ? l.slice(c + 1) : '').slice(0, 120), g: tvAttr(l, 'group-title').slice(0, 60), l: tvAttr(l, 'tvg-logo'), id: tvAttr(l, 'tvg-id').slice(0, 80) }; continue; }
-      if (/^#EXTGRP:/i.test(l)) { grp = l.slice(8).trim().slice(0, 60); continue; }
-      if (l.charAt(0) === '#') continue;
-      if (/^(https?|rtmp|rtsp|udp):\/\//i.test(l)) { var x = cur || { n: '', g: '', l: '', id: '' }; ch.push([x.n || 'Канал ' + (ch.length + 1), l, x.g || grp || '', /^https?:\/\//i.test(x.l) ? x.l.slice(0, 500) : '', x.id]); cur = null; grp = ''; }
-    }
-    if (!ch.length) throw err('TV_EMPTY');
-    return { tvg: /^https?:\/\//i.test(tvg) ? tvg : '', ch: ch };
-  }
-  function tvGet() { try { var o = JSON.parse(localStorage.getItem(TV_KEY) || 'null'); return o && Array.isArray(o.ch) ? o : null; } catch (e) { return null; } }
-  var tvMem = null;
-  function tvPlaylist() { return tvMem || (tvMem = tvGet()); }
-  function tvSet(o) { tvMem = o; try { if (o) localStorage.setItem(TV_KEY, JSON.stringify(o)); else localStorage.removeItem(TV_KEY); return true; } catch (e) { return false; } }
-  async function tvFromUrl(url) {
-    url = String(url || '').trim(); if (!/^https?:\/\/\S+$/i.test(url)) throw err('TV_URL');
-    if (/^http:/i.test(url) && location.protocol === 'https:') throw err('TV_MIXED');
-    var res; try { res = await FB.fetch(url, { cache: 'no-cache' }); } catch (e) { throw err('TV_FETCH'); }
-    if (!res.ok) { var e1 = err('TV_FETCH'); e1.status = res.status; throw e1; }
-    var p = parseM3U(await res.text()); p.src = 'url'; p.url = url; p.at = FB.now();
-    return { saved: tvSet(p), count: p.ch.length };
-  }
-  function tvFromText(text, name) { var p = parseM3U(text); p.src = 'file'; p.name = clean(name).slice(0, 80); p.at = FB.now(); return { saved: tvSet(p), count: p.ch.length }; }
-  function tvFavs() { try { return JSON.parse(localStorage.getItem(TV_FAV) || '{}') || {}; } catch (e) { return {}; } }
-  function tvToggleFav(name) { var f = tvFavs(); if (f[name]) delete f[name]; else f[name] = FB.now(); try { localStorage.setItem(TV_FAV, JSON.stringify(f)); } catch (e) { /* лише на цей сеанс */ } return !!f[name]; }
-  function describeTvError(e) {
-    var c = e && e.code;
-    if (c === 'TV_URL') return 'Це не схоже на посилання. Вставте адресу плейлиста, що починається з https://.';
-    if (c === 'TV_MIXED') return 'Браузер не дозволяє завантажити плейлист за адресою http:// із захищеного сайту. Завантажте його файлом.';
-    if (c === 'TV_FETCH') return 'Не вдалося завантажити плейлист' + (e.status ? ' (код ' + e.status + ')' : '') + '. Провайдер може не дозволяти завантаження з сайтів. Збережіть плейлист файлом і додайте його звідти.';
-    if (c === 'TV_BAD') return 'Це не плейлист m3u.';
-    if (c === 'TV_EMPTY') return 'У плейлисті не знайшлося жодного каналу.';
-    return null;
-  }
   // Усі прем’єри: фільми, що виходять у прокат в Україні, і нові серіали на days днів уперед
   async function premieres(days) {
     var now = FB.now(), from = ymd(now), to = ymd(now + days * 86400000), ck = 'prem:' + from + ':' + days, c = catCache[ck];
@@ -1475,7 +1435,7 @@
     collName: collName, tmdbCollection: tmdbCollection, searchMarathons: searchMarathons, aiMarathon: aiMarathon, saveMarathon: saveMarathon, removeMarathon: removeMarathon, marathons: marathons, marathonOf: marathonOf,
     setArch: setArch, archived: archived, oldCount: oldCount, SORTS_FOR: SORTS_FOR,
     backupNow: backupNow, backupDue: backupDue, autoBackup: autoBackup, listBackups: listBackups, restoreBackup: restoreBackup,
-    keyOf: keyOf, setKey: setKey, tmdbKeyOf: tmdbKeyOf, setTmdbKey: setTmdbKey, tmdbExtras: tmdbExtras, setExtras: setExtras, tmdbImdbId: tmdbImdbId, charts: charts, setPlan: setPlan, setTmdbRef: setTmdbRef, tmdbStatus: tmdbStatus, isToon: isToon, tmdbItem: tmdbItem, toonWest: toonWest, setToonWest: setToonWest, studios: studios, studioDef: studioDef, fillTmdbIds: fillTmdbIds, collDefs: collDefs, collection: collection, parseM3U: parseM3U, tvPlaylist: tvPlaylist, tvSet: tvSet, tvFromUrl: tvFromUrl, tvFromText: tvFromText, tvFavs: tvFavs, tvToggleFav: tvToggleFav, premieres: premieres, COLL_GENRES: COLL_GENRES, COLL_AGES: COLL_AGES, CATS: CATS, suggest: suggest, testTmdb: testTmdb, tmdbImg: tmdbImg, gemKeyOf: gemKeyOf, setGemKey: setGemKey, foreignGemKey: foreignGemKey, useForeignGemKey: useForeignGemKey, translateItem: translateItem, setTranslation: setTranslation, testGemini: testGemini, genreUk: genreUk, countryUk: countryUk, langUk: langUk, dateUk: dateUk, hasCyrillic: hasCyrillic, search: search, details: details, loadSeason: loadSeason, testKey: testKey, describeError: describeError, toItem: toItem,
+    keyOf: keyOf, setKey: setKey, tmdbKeyOf: tmdbKeyOf, setTmdbKey: setTmdbKey, tmdbExtras: tmdbExtras, setExtras: setExtras, tmdbImdbId: tmdbImdbId, charts: charts, setPlan: setPlan, setTmdbRef: setTmdbRef, tmdbStatus: tmdbStatus, isToon: isToon, tmdbItem: tmdbItem, toonWest: toonWest, setToonWest: setToonWest, studios: studios, studioDef: studioDef, fillTmdbIds: fillTmdbIds, collDefs: collDefs, collection: collection, premieres: premieres, COLL_GENRES: COLL_GENRES, COLL_AGES: COLL_AGES, CATS: CATS, suggest: suggest, testTmdb: testTmdb, tmdbImg: tmdbImg, gemKeyOf: gemKeyOf, setGemKey: setGemKey, foreignGemKey: foreignGemKey, useForeignGemKey: useForeignGemKey, translateItem: translateItem, setTranslation: setTranslation, testGemini: testGemini, genreUk: genreUk, countryUk: countryUk, langUk: langUk, dateUk: dateUk, hasCyrillic: hasCyrillic, search: search, details: details, loadSeason: loadSeason, testKey: testKey, describeError: describeError, toItem: toItem,
     getItem: getItem, setStatus: setStatus, setMyRating: setMyRating, setNote: setNote, removeItem: removeItem, restoreItem: restoreItem, refresh: refresh,
     toggleEpisode: toggleEpisode, setSeasonWatched: setSeasonWatched, seasonProgress: seasonProgress, watchedCount: watchedCount,
     list: list, genres: genres, randomPick: randomPick, stats: stats, fmtMinutes: fmtMinutes, SORTS: SORTS, brief: brief,

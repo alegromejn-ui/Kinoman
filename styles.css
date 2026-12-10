@@ -1021,29 +1021,3 @@ h2 .cnt{font:600 13px/1 var(--font);color:var(--muted);margin-left:8px;letter-sp
 @media (min-width:1024px){.who{flex-wrap:wrap}}
 @media (hover:hover) and (pointer:fine){.who .whoc .whox:hover{color:var(--bad)}.who .whoadd:hover{color:var(--ink)}}
 
-
-/* ТБ: канали з плейлиста m3u */
-.tvp{position:sticky;top:0;z-index:3;margin:0 -4px 14px;padding:4px;border-radius:18px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
-.tvp-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 8px 8px}
-.tvp-h b{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tvx{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;color:var(--muted);flex:none}
-.tvx:hover{color:var(--ink);background:var(--raised)}
-.tvp video{display:block;width:100%;aspect-ratio:16/9;border-radius:14px;background:#000}
-.tvp-msg{margin:0;padding:0 8px;font-size:13px;color:var(--muted)}
-.tvp-msg:not(:empty){padding:8px}
-.tvg{margin:0 0 10px}
-.tvlist{display:flex;flex-direction:column}
-.tvrow{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
-.tvch{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:58px;padding:6px 0;text-align:left}
-.tvlogo{position:relative;width:46px;height:46px;flex:none;border-radius:12px;background:var(--raised);display:grid;place-items:center;overflow:hidden}
-.tvlogo i{font-style:normal;font-size:13px;font-weight:700;color:var(--muted)}
-.tvlogo img{position:absolute;inset:4px;width:calc(100% - 8px);height:calc(100% - 8px);object-fit:contain;background:var(--raised)}
-.tvch .st{min-width:0}
-.tvch .st b{display:block;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tvch .st span{display:block;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tvrow.on .tvch .st b{color:var(--accent)}
-.tvfav{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;color:var(--muted);flex:none}
-.tvfav.on{color:var(--accent)}
-.tvfav.on svg{fill:currentColor}
-.tvfile{position:relative;overflow:hidden;cursor:pointer}
-.tvfile input{position:absolute;inset:0;opacity:0;cursor:pointer}

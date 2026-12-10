@@ -160,105 +160,6 @@
     }).join('') + '</div></section>';
   }
   function calEntry() { return '<button class="marentry" data-act="cal">' + ic('clock', 'sm') + '<span><b>Календар прем’єр</b><span>Ваші серії й фільми та всі прем’єри кіно на два місяці вперед</span></span>' + ic('right', 'sm') + '</button>'; }
-  // ---------- IP-TV: канали з вашого плейлиста m3u ----------
-  function tvEntry() { return '<button class="marentry" data-act="tv">' + ic('play', 'sm') + '<span><b>ТБ</b><span>' + (F.tvPlaylist() ? 'Канали з вашого плейлиста' : 'Додайте свій плейлист m3u') + '</span></span>' + ic('right', 'sm') + '</button>'; }
-  var tvHls = null, hlsP = null, TV_STEP = 150;
-  var TV_FAIL = 'Канал не запускається. Можливо, він зараз не працює або провайдер не дозволяє дивитися його на сайтах. Спробуйте інший канал або застосунок для IPTV, наприклад VLC.';
-  function tvState() { return ui.tv = ui.tv || { q: '', grp: '', shown: TV_STEP, play: -1, msg: null, busy: false, edit: false }; }
-  function tvStop() {
-    if (tvHls) { try { tvHls.destroy(); } catch (e) { /* уже зупинено */ } tvHls = null; }
-    var v = document.getElementById('tvv'); if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* немає відео */ } }
-    var b = document.getElementById('tvplayer'); if (b) { b.innerHTML = ''; b.classList.add('hide'); }
-    if (ui.tv) ui.tv.play = -1;
-  }
-  function loadHls() {
-    if (window.Hls) return Promise.resolve(window.Hls);
-    return hlsP || (hlsP = new Promise(function (res, rej) { var sc = document.createElement('script'); sc.src = 'hls.min.js'; sc.onload = function () { if (window.Hls) res(window.Hls); else { hlsP = null; rej(); } }; sc.onerror = function () { hlsP = null; rej(); }; document.head.appendChild(sc); }));
-  }
-  function tvIdx() {
-    var t = tvState(), pl = F.tvPlaylist(), fav = F.tvFavs(), q = t.q.trim().toLowerCase(), out = [];
-    pl.ch.forEach(function (c, i) { if (t.grp === '★' ? !fav[c[0]] : t.grp && c[2] !== t.grp) return; if (q && c[0].toLowerCase().indexOf(q) < 0) return; out.push(i); });
-    return out;
-  }
-  function tvListHtml() {
-    var t = tvState(), pl = F.tvPlaylist(); if (!pl) return '';
-    var fav = F.tvFavs(), favN = pl.ch.filter(function (c) { return fav[c[0]]; }).length, gs = [], gm = {};
-    pl.ch.forEach(function (c) { if (c[2] && !gm[c[2]]) { gm[c[2]] = 1; gs.push(c[2]); } });
-    var chips = [['', 'Усі ' + pl.ch.length]].concat(favN ? [['★', 'Обрані ' + favN]] : [], gs.slice(0, 60).map(function (g) { return [g, g]; }));
-    var h = chips.length > 1 ? '<div class="chips tvg" role="group" aria-label="Групи каналів">' + chips.map(function (g) { return '<button class="chip' + (t.grp === g[0] ? ' on' : '') + '" data-act="tvgrp" data-g="' + esc(g[0]) + '" aria-pressed="' + (t.grp === g[0]) + '">' + esc(g[1]) + '</button>'; }).join('') + '</div>' : '';
-    var idx = tvIdx();
-    if (!idx.length) return h + '<p class="fine">' + (t.grp === '★' ? 'Обраних каналів поки немає. Натисніть сердечко біля каналу.' : 'Нічого не знайшлося.') + '</p>';
-    h += '<div class="tvlist">' + idx.slice(0, t.shown).map(function (i) {
-      var c = pl.ch[i], on = fav[c[0]];
-      return '<div class="tvrow' + (i === t.play ? ' on' : '') + '"><button class="tvch" data-act="tvplay" data-i="' + i + '"><span class="tvlogo"><i>' + esc(initials(c[0]) || 'TV') + '</i>' + (c[3] ? '<img src="' + esc(c[3]) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + '</span><span class="st"><b>' + esc(c[0]) + '</b>' + (c[2] ? '<span>' + esc(c[2]) + '</span>' : '') + '</span></button><button class="tvfav' + (on ? ' on' : '') + '" data-act="tvfav" data-i="' + i + '" aria-pressed="' + !!on + '" aria-label="' + (on ? 'Прибрати з обраних: ' : 'В обрані: ') + esc(c[0]) + '">' + ic('heart', 'sm') + '</button></div>';
-    }).join('') + '</div>';
-    if (idx.length > t.shown) h += '<p class="morewrap"><button class="btn ghost sm" data-act="tvmore">Показати ще ' + Math.min(TV_STEP, idx.length - t.shown) + ' з ' + (idx.length - t.shown) + '</button></p>';
-    return h;
-  }
-  function paintTvList() { var b = document.getElementById('tvlist'); if (b) b.innerHTML = tvListHtml(); }
-  function tvSetupHtml(pl) {
-    var t = tvState();
-    var h = '<p class="sub">Додайте плейлист m3u від вашого IPTV-провайдера посиланням або файлом. Він зберігається лише на цьому пристрої: не синхронізується й не потрапляє в копію даних.</p>';
-    h += '<form data-form="tvurl"><label class="fl" for="tvurl">Посилання на плейлист</label><input type="url" id="tvurl" name="tvurl" placeholder="https://…/playlist.m3u" value="' + esc((pl && pl.url) || '') + '" autocomplete="off" autocapitalize="none" spellcheck="false">' +
-      '<p style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" type="submit"' + (t.busy ? ' disabled' : '') + '>Завантажити</button><label class="btn ghost sm tvfile">' + ic('upload', 'sm') + 'Вибрати файл<input type="file" accept=".m3u,.m3u8,audio/x-mpegurl,audio/mpegurl,application/vnd.apple.mpegurl,text/plain" data-change="tvfile"></label></p></form>';
-    if (t.msg) h += '<p class="' + (t.msg.ok ? 'ok' : 'er-t') + '" role="status" style="margin:10px 0 0">' + esc(t.msg.text) + '</p>';
-    if (pl) h += '<p style="margin:14px 0 0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" data-act="tvcancel">Скасувати</button><button class="btn ghost sm" data-act="tvdel">' + ic('trash', 'sm') + 'Видалити плейлист</button></p>';
-    h += '<p class="fine">Канали грають просто в браузері, тож посилання на них мають починатися з https://. Деякі провайдери не дозволяють дивитися канали на сайтах: тоді знадобиться застосунок для IPTV.</p>';
-    return h;
-  }
-  function tvHtml() {
-    var t = tvState(), pl = F.tvPlaylist();
-    var h = '<div class="sheetbar"><button class="close" data-act="close" aria-label="Закрити">' + ic('x') + '</button></div><div class="coll tv"><h3>ТБ</h3>';
-    if (!pl || t.edit) return h + tvSetupHtml(pl) + '</div>';
-    h += '<div id="tvplayer" class="tvp hide"></div>';
-    h += '<div class="tools"><input type="search" id="tvq" placeholder="Пошук каналу" aria-label="Пошук каналу" value="' + esc(t.q) + '" autocomplete="off" enterkeyhint="search"></div>';
-    h += '<div id="tvlist">' + tvListHtml() + '</div>';
-    if (t.msg && !t.msg.ok) h += '<p class="er-t" role="status">' + esc(t.msg.text) + '</p>';
-    h += '<p class="fine">' + pl.ch.length + ' ' + plural(pl.ch.length, 'канал', 'канали', 'каналів') + (pl.src === 'url' ? ' з посилання' : pl.name ? ' з файлу ' + esc(pl.name) : '') + '. Плейлист зберігається лише на цьому пристрої. <button class="lnk" data-act="tvedit">Змінити плейлист</button>' + (pl.src === 'url' ? ' · <button class="lnk" data-act="tvreload"' + (t.busy ? ' disabled' : '') + '>Оновити</button>' : '') + '</p>';
-    return h + '</div>';
-  }
-  function tvPlay(i) {
-    var pl = F.tvPlaylist(), c = pl && pl.ch[i], t = tvState(); if (!c) return;
-    tvStop(); t.play = i;
-    var box = document.getElementById('tvplayer'); if (!box) return;
-    box.classList.remove('hide');
-    box.innerHTML = '<div class="tvp-h"><b>' + esc(c[0]) + '</b><button class="tvx" data-act="tvclose" aria-label="Зупинити">' + ic('x', 'sm') + '</button></div><video id="tvv" controls playsinline autoplay></video><p class="tvp-msg" role="status"></p>';
-    var v = document.getElementById('tvv'), url = c[1], msg = function (x) { var m = box.querySelector('.tvp-msg'); if (m) m.textContent = x; };
-    paintTvList();
-    var sh = $('.sheet', sheetRoot); if (sh && sh.scrollTo) sh.scrollTo({ top: 0, behavior: 'smooth' });
-    if (/^http:/i.test(url) && location.protocol === 'https:') { msg('Цей канал за адресою http://, а браузер не дозволяє показувати такі канали на захищеному сайті. Його можна дивитися в застосунку для IPTV, наприклад VLC.'); return; }
-    if (!/^https:/i.test(url) && !/^http:/i.test(url)) { msg('Такий тип потоку браузер не програє. Його можна дивитися в застосунку для IPTV, наприклад VLC.'); return; }
-    v.addEventListener('error', function () { if (!tvHls && t.play === i) msg(TV_FAIL); });
-    v.addEventListener('playing', function () { msg(''); });
-    if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = url; var p0 = v.play(); if (p0 && p0.catch) p0.catch(function () { /* старт кнопкою */ }); return; }
-    msg('Підключаюсь…');
-    loadHls().then(function (Hls) {
-      if (t.play !== i || !document.getElementById('tvv')) return;
-      if (!Hls.isSupported()) { v.src = url; return; }
-      var hl = tvHls = new Hls({ maxBufferLength: 30 });
-      hl.on(Hls.Events.ERROR, function (ev, d) {
-        if (!d.fatal || tvHls !== hl) return;
-        if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { hl.recoverMediaError(); return; }
-        hl.destroy(); tvHls = null;
-        // не HLS (наприклад, прямий потік .ts чи .mp4): пробуємо програвач браузера
-        if (d.details === Hls.ErrorDetails.MANIFEST_PARSING_ERROR) { v.src = url; var p1 = v.play(); if (p1 && p1.catch) p1.catch(function () { /* старт кнопкою */ }); return; }
-        msg(TV_FAIL);
-      });
-      hl.on(Hls.Events.MANIFEST_PARSED, function () { var p2 = v.play(); if (p2 && p2.catch) p2.catch(function () { /* старт кнопкою */ }); });
-      hl.loadSource(url); hl.attachMedia(v);
-    }, function () { msg('Не вдалося завантажити програвач. Перевірте інтернет.'); });
-  }
-  function tvLoadUrl(u) {
-    var t = tvState(); if (t.busy) return;
-    t.busy = true; t.msg = { ok: true, text: 'Завантажую плейлист…' }; if (ui.sheet && ui.sheet.tv) renderSheet();
-    F.tvFromUrl(u).then(function (r) { tvDone(r); }, function (e) { t.msg = { ok: false, text: F.describeError(e) }; })
-      .then(function () { t.busy = false; if (ui.sheet && ui.sheet.tv) renderSheet(); });
-  }
-  function tvDone(r) {
-    var t = tvState(); tvStop(); t.edit = false; t.grp = ''; t.q = ''; t.shown = TV_STEP;
-    t.msg = r.saved ? null : { ok: false, text: 'Плейлист завеликий, щоб зберегти його на пристрої: він працюватиме, доки додаток відкритий.' };
-    toast('Додано ' + r.count + ' ' + plural(r.count, 'канал', 'канали', 'каналів'));
-  }
   // ---------- Календар прем’єр ----------
   var MON_S = ['січ', 'лют', 'бер', 'кві', 'тра', 'чер', 'лип', 'сер', 'вер', 'жов', 'лис', 'гру'], MON_G = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
   var WD_S = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'], WD_L = ['понеділок', 'вівторок', 'середа', 'четвер', 'п’ятниця', 'субота', 'неділя'], CAL_DAYS = 62;
@@ -453,12 +354,11 @@
     var mine = ui.homeView === 'mine';
     h += '<div class="hv" role="tablist" aria-label="Головна">' + [['mine', 'Моє'], ['cat', 'Каталог']].map(function (v) { return '<button type="button" role="tab" data-act="homeview" data-v="' + v[0] + '" aria-selected="' + (ui.homeView === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>';
     if (mine) {
-      var body0 = newsHtml() + shelfHtml('Дивлюсь зараз', F.list('watching').slice(0, 12), 'watching') + marSection() + soonHtml() + calEntry() + tvEntry() + folShelf() + F.colList().map(function (c) { return plainShelf(c.name, F.colItems(c.id)); }).join('');
+      var body0 = newsHtml() + shelfHtml('Дивлюсь зараз', F.list('watching').slice(0, 12), 'watching') + marSection() + soonHtml() + calEntry() + folShelf() + F.colList().map(function (c) { return plainShelf(c.name, F.colItems(c.id)); }).join('');
       return h + (body0 || emptyHtml('play', 'Тут буде те, що ви дивитесь', 'Нові серії, найближчі прем’єри й заплановані перегляди з’являться тут. Почніть з каталогу.', '<p><button class="btn" data-act="homeview" data-v="cat">Відкрити каталог</button></p>'));
     }
     h += heroHtml();
     h += adviceHtml();
-    h += tvEntry();
     if (F.tmdbKeyOf()) h += '<button class="marentry" data-act="marfind">' + ic('film', 'sm') + '<span><b>Кіномарафони</b><span>Франшизи по порядку: «Володар перснів», Marvel, «Гаррі Поттер»…</span></span>' + ic('right', 'sm') + '</button>';
     var mt = ui.homeMt, toon = mt === 'toon';
     h += '<div class="seg cat-seg" role="group" aria-label="Каталог">' + F.CATS.map(function (t) { return '<button type="button" data-act="hometype" data-mt="' + t[0] + '" aria-pressed="' + (mt === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>';
@@ -1127,7 +1027,6 @@
   }
   function sheetHtml() {
     if (ui.sheet.cal) return calHtml();
-    if (ui.sheet.tv) return tvHtml();
     var sh = ui.sheet;
     if (sh.person) return personHtml(sh);
     if (sh.wheel) return wheelHtml(sh);
@@ -1213,15 +1112,11 @@
   function renderSheet() {
     syncExtras();
     document.documentElement.classList.toggle('has-sheet', !!ui.sheet);
-    if (!ui.sheet || !ui.sheet.tv) tvStop();
     if (!ui.sheet) { sheetRoot.innerHTML = ''; document.body.style.overflow = ''; ambReset(); histSync(); return; }
-    // ТБ: програвач переноситься в нове вікно, щоб перемальовування не переривало перегляд
-    var keepTv = ui.sheet.tv && ui.tv && ui.tv.play >= 0 ? document.getElementById('tvplayer') : null;
     if (ui.sheet.id || ui.sheet.pend) { var ai = ui.sheet.item || ui.sheet.brief || F.getItem(ui.sheet.id); if (ai && ai.poster) setAmb(ai.poster, ui.sheet.id || ui.sheet.pend.tid, false); }
     if (peekEl) peekHide();
     var old = $('.sheet', sheetRoot), top = old ? old.scrollTop : 0, again = !!old;
     sheetRoot.innerHTML = '<div class="scrim' + (again ? ' static' : '') + '" data-act="scrim"><div class="sheet' + (ui.sheet.wheel ? ' wheel-sheet' : '') + '" role="dialog" aria-modal="true" aria-label="' + esc(ui.sheet.person ? ui.sheet.person.name : ui.sheet.wheel ? 'Колесо' : ui.sheet.duo ? 'Вечір удвох' : ui.sheet.coll ? ui.sheet.coll.title : (ui.sheet.item || ui.sheet.brief || {}).title || 'Картка') + '">' + sheetHtml() + '</div></div>';
-    if (keepTv) { var nb = document.getElementById('tvplayer'); if (nb) nb.replaceWith(keepTv); else { keepTv.innerHTML = ''; tvStop(); } }
     var n = $('.sheet', sheetRoot); if (n && top) n.scrollTop = top;
     document.body.style.overflow = 'hidden';
     fitGrids();
@@ -1495,7 +1390,6 @@
       cat('', 'Головна') + cat('movie', 'Фільми') + cat('tv', 'Серіали') + cat('toon', 'Мультики') +
       '<button class="nl" data-act="tab" data-tab="' + (ui.libTab || 'watching') + '"' + cur(lib) + '>Моя колекція</button>' +
       '<button class="nl" data-act="cal">Календар</button>' +
-      '<button class="nl" data-act="tv">ТБ</button>' +
       '<button class="nl" data-act="tab" data-tab="search"' + cur(st === 'search') + '>Підбір</button>' +
       '<button class="nl ico last" data-act="tab" data-tab="more" aria-label="Налаштування і статистика" title="Налаштування і статистика"' + cur(st === 'more') + '>' + ic('more') + '</button>';
   }
@@ -1735,16 +1629,6 @@
       }
       case 'heropick': ui.heroIx = Number(el.dataset.i) || 0; paintHero(); break;
       case 'spot': openSpot(); break;
-      case 'tv': ui.stack = []; ui.sheet = { tv: true }; renderSheet(); break;
-      case 'tvplay': tvPlay(Number(el.dataset.i)); break;
-      case 'tvclose': tvStop(); paintTvList(); break;
-      case 'tvfav': { var tpl = F.tvPlaylist(), tc = tpl && tpl.ch[Number(el.dataset.i)]; if (tc) { F.tvToggleFav(tc[0]); paintTvList(); } break; }
-      case 'tvgrp': { var ts = tvState(); ts.grp = el.dataset.g || ''; ts.shown = TV_STEP; paintTvList(); break; }
-      case 'tvmore': tvState().shown += TV_STEP; paintTvList(); break;
-      case 'tvedit': tvStop(); tvState().edit = true; tvState().msg = null; renderSheet(); break;
-      case 'tvcancel': tvState().edit = false; tvState().msg = null; renderSheet(); break;
-      case 'tvdel': if (window.confirm('Видалити плейлист з цього пристрою?')) { tvStop(); F.tvSet(null); var td = tvState(); td.edit = false; td.msg = null; td.grp = ''; td.q = ''; renderSheet(); } break;
-      case 'tvreload': { var tr = F.tvPlaylist(); if (tr && tr.url) tvLoadUrl(tr.url); break; }
       case 'cal': if (ui.sheet && !ui.sheet.wheel) pushCurrent(); else ui.stack = []; ui.sheet = { cal: true }; renderSheet(); calLoadMore(); if (ui.calMode === 'all') premLoad(); break;
       case 'calmode': ui.calMode = el.dataset.m === 'all' ? 'all' : ''; if (ui.calMode === 'all') premLoad(); renderSheet(); break;
       case 'premre': premLoad(true); renderSheet(); break;
@@ -1950,7 +1834,6 @@
       F.searchMarathons(fc.q).then(function (r) { fc.res = r; }, function (e) { fc.err = F.describeError(e); fc.res = []; }).then(function () { fc.busy = false; if (ui.sheet && ui.sheet.coll && ui.sheet.coll.find === fc) renderSheet(); });
       return;
     }
-    if (kind === 'tvurl') { tvLoadUrl(form.elements.tvurl.value); return; }
     if (kind === 'search') { ui.q = form.elements.q.value; hideSugg(); var qi = $('#q'); if (qi) qi.blur(); doSearch(false); }
     if (kind === 'tmdbkey') { F.setTmdbKey(form.elements.tmdbkey.value); ui.tmdbMsg = F.tmdbKeyOf() ? { ok: true, text: 'Ключ збережено. Натисніть «Перевірити ключ».' } : { ok: true, text: 'Ключ видалено.' }; render(); }
     if (kind === 'sync') { var okS = F.setSync(form.elements.syncurl.value, form.elements.synccode.value); ui.syncMsg = okS ? { ok: true, text: F.syncOf().url && F.syncOf().code ? 'Збережено. Натисніть «Синхронізувати».' : 'Збережено.' } : { ok: false, text: 'Це не схоже на адресу скрипта Google. Вона має закінчуватись на /exec.' }; render(); }
@@ -2009,12 +1892,6 @@
       if (el.dataset && el.dataset.change === 'plan' && ui.sheet && ui.sheet.id) { F.setPlan(ui.sheet.id, el.value); }
       if (el.dataset && el.dataset.change === 'time') { ui.lists[ui.tab].time = el.value; render(); }
       if (el.dataset && el.dataset.change === 'fl' && /^(genre|decade|vote)$/.test(el.dataset.k)) { ui.fl[el.dataset.k] = el.value; render(); }
-      if (el.dataset && el.dataset.change === 'tvfile' && el.files && el.files[0]) {
-        var tf = el.files[0], tfr = new FileReader(), tst = tvState();
-        tfr.onload = function () { try { tvDone(F.tvFromText(String(tfr.result), tf.name)); } catch (e2) { tst.msg = { ok: false, text: F.describeError(e2) }; } renderSheet(); };
-        tfr.onerror = function () { tst.msg = { ok: false, text: 'Не вдалося прочитати файл.' }; renderSheet(); };
-        tfr.readAsText(tf);
-      }
       if (el.id === 'import-file' && el.files && el.files[0]) {
         var rd = new FileReader();
         rd.onload = function () { var r = F.importJSON(String(rd.result)); ui.backupMsg = r.error ? { ok: false, text: r.error } : { ok: true, text: 'Додано ' + r.added + ', оновлено ' + r.updated + '.' }; render(); };
@@ -2022,13 +1899,13 @@
         rd.readAsText(el.files[0]);
       }
     });
-    document.addEventListener('input', function (e) { var el = e.target; if (el.id === 'tvq') { var tq = tvState(); tq.q = el.value; tq.shown = TV_STEP; paintTvList(); return; } if (el.id === 'q') { ui.q = el.value; if (!ui.q.trim() && (ui.searched || ui.results.length)) { ui.token++; ui.results = []; ui.searched = false; ui.error = null; ui.loading = false; ui.corrected = ''; ui.translatedAs = ''; var pos = el.selectionStart; render(); var q2 = $('#q'); if (q2) { q2.focus(); try { q2.setSelectionRange(pos, pos); } catch (e2) { /* ignore */ } } } queueSugg(); return; } if (el.dataset && el.dataset.input === 'note' && ui.sheet) F.setNote(ui.sheet.id, el.value); });
+    document.addEventListener('input', function (e) { var el = e.target; if (el.id === 'q') { ui.q = el.value; if (!ui.q.trim() && (ui.searched || ui.results.length)) { ui.token++; ui.results = []; ui.searched = false; ui.error = null; ui.loading = false; ui.corrected = ''; ui.translatedAs = ''; var pos = el.selectionStart; render(); var q2 = $('#q'); if (q2) { q2.focus(); try { q2.setSelectionRange(pos, pos); } catch (e2) { /* ignore */ } } } queueSugg(); return; } if (el.dataset && el.dataset.input === 'note' && ui.sheet) F.setNote(ui.sheet.id, el.value); });
     // тап по підказці не забирає фокус у поля, тож список не зникає раніше за клік
     document.addEventListener('mousedown', function (e) { if (e.target.closest && e.target.closest('#sugg')) e.preventDefault(); });
     document.addEventListener('focusin', function (e) { if (e.target.id === 'q' && e.target.value.trim().length >= 2) queueSugg(true); });
     document.addEventListener('focusout', function (e) { if (e.target.id === 'q') setTimeout(function () { var a = document.activeElement; if (!a || !a.closest || !a.closest('#sugg')) hideSugg(); }, 180); });
     document.addEventListener('error', function (e) {
-      var t = e.target; if (t && t.tagName === 'IMG' && t.closest('.poster, .tvlogo')) t.remove();
+      var t = e.target; if (t && t.tagName === 'IMG' && t.closest('.poster')) t.remove();
     }, true);
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') { if (spotEl) { closeSpot(); return; } if ($('#sugg.show')) { hideSugg(); return; } if (ui.sheet) dismiss(); return; }
