@@ -736,6 +736,8 @@
     var s = F.stats(), hasKey = !!F.keyOf();
     var h = '<div class="page-h"><h1>Ще</h1></div>';
     h += statusHtml();
+    var xm = true; try { xm = localStorage.getItem('kinoman_xmas') !== '0'; } catch (e) { /* без збереження */ }
+    h += '<section class="panel"><h2>Новорічне оформлення</h2><p class="sub" style="margin:0 0 10px">Гірлянда над меню й шапка Санти з 1 грудня до 14 січня.</p><button class="btn ghost sm" data-act="xmastoggle">' + (xm ? 'Вимкнути' : 'Увімкнути') + '</button></section>';
     h += '<section class="panel"><h2>Ключ OMDb</h2><p class="sub" style="margin:0 0 10px">Усі дані про фільми беруться з OMDb. Безкоштовний ключ можна отримати на <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">omdbapi.com</a>: оберіть FREE, вкажіть пошту й підтвердіть її листом.</p>';
     h += '<form class="keyrow" data-form="key"><input type="text" id="key" name="key" value="' + esc(F.keyOf()) + '" placeholder="Ключ з листа" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Ключ OMDb"><button class="btn" type="submit">Зберегти</button></form>';
     h += '<p style="margin:10px 0 0"><button class="btn ghost sm" data-act="testkey"' + (hasKey ? '' : ' disabled') + '>Перевірити ключ</button></p>';
@@ -1385,14 +1387,18 @@
     var lib = st === 'want' || st === 'watching' || st === 'seen'; if (lib) ui.libTab = st;
     var home = st === 'home', cur = function (on) { return on ? ' aria-current="page"' : ''; };
     var cat = function (mt, label) { return '<button class="nl" data-act="desk" data-mt="' + mt + '"' + cur(home && (mt ? !mix() && ui.homeMt === mt : mix())) + '>' + label + '</button>'; };
+    var nNew = F.newEpisodes().length + F.newSeasons().length, menu = !!ui.deskMenu;
     return '<button class="brand" data-act="desk" data-mt="" aria-label="Kinoman, на головну"><i></i>Kinoman</button>' +
-      '<button class="nl ico" data-act="spot" aria-label="Пошук" title="Пошук ( / )">' + ic('search') + '</button>' +
-      cat('', 'Головна') + cat('movie', 'Фільми') + cat('tv', 'Серіали') + cat('toon', 'Мультики') +
-      '<button class="nl" data-act="tab" data-tab="' + (ui.libTab || 'watching') + '"' + cur(lib) + '>Моя колекція</button>' +
-      '<button class="nl" data-act="cal">Календар</button>' +
-      '<button class="nl" data-act="tab" data-tab="search"' + cur(st === 'search') + '>Підбір</button>' +
-      '<button class="nl ico last" data-act="tab" data-tab="more" aria-label="Налаштування і статистика" title="Налаштування і статистика"' + cur(st === 'more') + '>' + ic('more') + '</button>';
+      '<div class="cap" role="group" aria-label="Розділи">' + cat('', 'Головна') + cat('movie', 'Фільми') + cat('tv', 'Серіали') + cat('toon', 'Мультики') +
+      '<button class="nl" data-act="cal"' + cur(ui.sheet && ui.sheet.cal) + '>Календар</button>' +
+      '<button class="nl" data-act="tab" data-tab="' + (ui.libTab || 'watching') + '"' + cur(lib) + '>Моя полиця</button>' +
+      '<span class="cap-d" aria-hidden="true"></span>' +
+      '<button class="nl ico" data-act="spot" aria-label="Пошук" title="Пошук (Ctrl K)">' + ic('search') + '</button>' +
+      '<button class="nl ico" data-act="deskmenu" aria-label="Меню" aria-expanded="' + menu + '"' + cur(st === 'search' || st === 'more') + '>' + ic('menu') + '</button>' +
+      (menu ? '<div class="dmenu" role="menu"><button role="menuitem" data-act="tab" data-tab="search">' + ic('sparkle', 'sm') + '<span><b>Підбір</b><span>Пошук за назвою, жанром, роком</span></span></button><button role="menuitem" data-act="tab" data-tab="more">' + ic('gear', 'sm') + '<span><b>Налаштування</b><span>Ключі, синхронізація, статистика</span></span></button></div>' : '') +
+      '</div><div class="nr"><button class="nl bell" data-act="cal" aria-label="' + (nNew ? 'Нове: ' + nNew : 'Календар прем’єр') + '" title="' + (nNew ? 'Вийшло нове: ' + nNew : 'Календар прем’єр') + '">' + ic('bell') + (nNew ? '<em>' + nNew + '</em>' : '') + '</button></div>';
   }
+  function paintTabs() { if (tabsEl && isDesktop()) tabsEl.innerHTML = navDesktop(ui.tab); }
   // ---------- ПК: колір інтерфейсу від постера ----------
   var ambCache = {}, ambBase = '', ambTok = 0;
   function ambCompute(url) {
@@ -1629,6 +1635,8 @@
       }
       case 'heropick': ui.heroIx = Number(el.dataset.i) || 0; paintHero(); break;
       case 'spot': openSpot(); break;
+      case 'xmastoggle': { var xo = true; try { xo = localStorage.getItem('kinoman_xmas') !== '0'; localStorage.setItem('kinoman_xmas', xo ? '0' : '1'); } catch (e) { /* без збереження */ } xmasInit(); render(); break; }
+      case 'deskmenu': ui.deskMenu = !ui.deskMenu; paintTabs(); break;
       case 'cal': if (ui.sheet && !ui.sheet.wheel) pushCurrent(); else ui.stack = []; ui.sheet = { cal: true }; renderSheet(); calLoadMore(); if (ui.calMode === 'all') premLoad(); break;
       case 'calmode': ui.calMode = el.dataset.m === 'all' ? 'all' : ''; if (ui.calMode === 'all') premLoad(); renderSheet(); break;
       case 'premre': premLoad(true); renderSheet(); break;
@@ -1843,6 +1851,14 @@
     }
   }
 
+  // Новорічне оформлення: гірлянда над меню з 1 грудня до 14 січня (вимикається в налаштуваннях)
+  function xmasOn() { var d = new Date(FB.now()), m = d.getMonth(), off = false; try { off = localStorage.getItem('kinoman_xmas') === '0'; } catch (e) { /* без збереження */ } return !off && (m === 11 || (m === 0 && d.getDate() <= 14)); }
+  function xmasInit() {
+    var on = xmasOn(); document.documentElement.classList.toggle('xmas', on);
+    var g = document.getElementById('garland');
+    if (on && !g) { g = document.createElement('div'); g.id = 'garland'; g.setAttribute('aria-hidden', 'true'); document.body.appendChild(g); }
+    if (!on && g) g.remove();
+  }
   function init() {
     app = $('#app'); tabsEl = $('#tabs'); sheetRoot = $('#sheet-root'); toastEl = $('#toast');
     if (window.MutationObserver) { var tmo = new MutationObserver(tailSoon); tmo.observe(app, { childList: true, subtree: true }); tmo.observe(sheetRoot, { childList: true, subtree: true }); }
@@ -1876,11 +1892,12 @@
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') { clearTimeout(syncTimer); autoSync(true); } else autoSync(false); });
     document.addEventListener('click', function (e) {
       var el = e.target.closest('[data-act]');
-      if (!el) return;
+      if (!el) { if (ui.deskMenu && !(e.target.closest && e.target.closest('.dmenu'))) { ui.deskMenu = false; paintTabs(); } return; }
       if (el.dataset.act === 'scrim') { if (e.target === el) dismiss(); return; }
       if (el.dataset.act === 'spotclose') { if (e.target === el) closeSpot(); return; }
       if (el.dataset.act === 'spotfill') { var si = spotEl && spotEl.querySelector('#spotq'); if (si) { si.value = el.dataset.q || ''; si.focus(); spotRun(si.value.trim()); } return; }
       if (spotEl && el.closest('#spot')) closeSpot();
+      if (ui.deskMenu && el.dataset.act !== 'deskmenu') { ui.deskMenu = false; paintTabs(); }
       onAct(el);
     });
     document.addEventListener('submit', function (e) { var f = e.target.closest('form[data-form]'); if (f) { e.preventDefault(); onSubmit(f); } });
@@ -1919,6 +1936,7 @@
       if (isDesktop() && !ui.sheet && ui.tab === 'home' && ui.heroN > 1 && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && window.scrollY < 200) { ui.heroIx = ((ui.heroIx || 0) + (e.key === 'ArrowRight' ? 1 : ui.heroN - 1)) % ui.heroN; paintHero(); return; }
       if (!ui.sheet && e.key >= '1' && e.key <= String(TABS.length)) { setTab(TABS[Number(e.key) - 1][0]); }
     });
+    xmasInit();
     initDesktop();
     // ширина вікна перетнула межу телефон/ПК: перемальовуємо (банер є лише на ПК)
     var mq = window.matchMedia && window.matchMedia('(min-width:1024px)'); if (mq && mq.addEventListener) mq.addEventListener('change', function () { render(); });
