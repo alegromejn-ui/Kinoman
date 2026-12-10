@@ -686,10 +686,52 @@
     var nx = status === 'watching' ? F.nextForMe(it) : null;
     return '<button class="card glow"' + st + ' data-act="open" data-id="' + it.id + '"><span class="poster"><span class="ph">' + esc(it.title) + '</span>' + img + '<span class="badge">' + b + '</span><span class="over"><span class="name">' + nm + '</span><span class="yr">' + esc(it.year) + '</span>' + (nx ? '<span class="nx">Далі ' + F.epCode(nx) + '</span>' : '') + '</span></span></button>';
   }
+  // ---------- Полиця 2.0 ----------
+  function libView() { try { return localStorage.getItem('kinoman_libview') === 'list' ? 'list' : 'grid'; } catch (e) { return 'grid'; } }
+  function lstatsHtml(status, all) {
+    var ms = monthStats(), t = [];
+    var tile = function (v, n, cls) { t.push('<div class="lst' + (cls ? ' ' + cls : '') + '"><b>' + esc(String(v)) + '</b><span>' + n + '</span></div>'); };
+    if (status === 'watching') {
+      var ne = F.newEpisodes().length;
+      tile(all.length, plural(all.length, 'тайтл у процесі', 'тайтли в процесі', 'тайтлів у процесі'));
+      tile(ne, plural(ne, 'нова серія', 'нові серії', 'нових серій'), ne ? 'hot' : '');
+      tile(ms.h, 'год за екраном цього місяця');
+      if (ms.genre) tile(ms.genre, 'жанр місяця', 'txt');
+    } else if (status === 'want') {
+      var mins = all.reduce(function (a, it) { return a + (it.type === 'series' ? 0 : (it.runtime || 0)); }, 0), pl = all.filter(function (it) { return it.planAt; }).length;
+      tile(all.length, plural(all.length, 'позиція', 'позиції', 'позицій'));
+      tile(Math.round(mins / 60), 'год фільмів, щоб усе побачити');
+      tile(pl, plural(pl, 'заплановано', 'заплановано', 'заплановано'));
+      var oc = F.oldCount('want'); if (oc) tile(oc, 'давно лежать', 'hot');
+    } else {
+      var avg = F.stats().avgMine;
+      tile(all.length, plural(all.length, 'переглянутий', 'переглянуті', 'переглянутих'));
+      tile(avg != null ? avg.toFixed(1) : '—', 'моя середня оцінка', 'gold');
+      tile(ms.n, 'переглядів цього місяця');
+      tile(ms.h, 'год за екраном цього місяця');
+    }
+    return '<div class="lstats">' + t.join('') + '</div>';
+  }
+  function lrowHtml(it, status, i) {
+    var nm = esc(it.titleUk || it.title), ser = it.type === 'series', tot = 0;
+    if (ser) Object.keys(it.seasonEps || {}).forEach(function (k) { tot += Number(it.seasonEps[k]) || 0; });
+    var w = ser ? F.watchedCount(it) : 0, nx = status === 'watching' && ser ? F.nextForMe(it) : null;
+    var sub = [typeLabel(it.type), it.year, (it.genre || []).slice(0, 2).map(F.genreUk).join(', ')].filter(Boolean).join(' · ');
+    var extra = '';
+    if (ser && tot && w && status !== 'want') extra = '<span class="lp"><i style="width:' + Math.min(100, Math.round(100 * w / tot)) + '%"></i></span><span class="lpn">' + w + ' з ' + tot + ' серій' + (nx ? ' · далі ' + F.epCode(nx) : '') + '</span>';
+    else if (nx) extra = '<span class="lpn">Далі ' + F.epCode(nx) + '</span>';
+    else if (status === 'seen' && it.seenAt) extra = '<span class="lpn">Переглянуто ' + esc(new Date(it.seenAt).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' })) + '</span>';
+    else if (it.planAt) extra = '<span class="lpn">Заплановано на ' + esc(F.dateUk(it.planAt)) + '</span>';
+    else if (it.runtime) extra = '<span class="lpn">' + esc(F.fmtMinutes(it.runtime)) + (ser ? ' за серію' : '') + '</span>';
+    var sc = (it.ratings.imdb != null ? '<span class="li" title="IMDb">' + it.ratings.imdb.toFixed(1) + '</span>' : '') + (it.myRating ? '<span class="lm" title="Моя оцінка">★ ' + it.myRating + '</span>' : '');
+    return '<div class="lrow" style="--h:' + hue(it.id) + ';--i:' + Math.min(i, 20) + '"><button class="lmain" data-act="open" data-id="' + it.id + '">' + posterHtml(it.poster, it.title) + '<span class="lt"><b>' + nm + (F.hasNewSeason(it) ? ' <em class="lnew">Новий сезон</em>' : '') + '</b><span class="ls">' + esc(sub) + '</span>' + extra + '</span><span class="lsc">' + sc + '</span></button>' +
+      (status === 'watching' ? '<button class="fin lfin" data-act="finish" data-id="' + it.id + '" aria-label="Завершив: ' + nm + '" title="Завершив">' + ic('check', 'sm') + '<span>Завершив</span></button>' : '') + '</div>';
+  }
   function renderList(status) {
     var f = ui.lists[status], total = F.list(status).length, all = F.list(status, HD()), items = F.list(status, HD(f));
     var avg = status === 'seen' ? F.stats().avgMine : null;
     var h = (isDesktop() ? '<div class="libnav" role="tablist" aria-label="Колекція">' + ['watching', 'want', 'seen'].map(function (k) { return '<button type="button" role="tab" data-act="tab" data-tab="' + k + '" aria-selected="' + (k === status) + '">' + NAMES[k] + '<sup>' + F.list(k).length + '</sup></button>'; }).join('') + '</div>' : '') + '<div class="page-h big"><div><h1>' + NAMES[status] + '</h1><p class="sub">' + all.length + ' ' + (status !== 'seen' ? plural(all.length, 'позиція', 'позиції', 'позицій') : plural(all.length, 'фільм і серіал', 'фільми й серіали', 'фільмів і серіалів')) + (avg != null ? ', середня оцінка ' + avg.toFixed(1) : '') + '</p></div>' + (status === 'want' && all.length > 1 ? '<span class="hbtns"><button class="btn soft sm" data-act="duo">' + ic('heart', 'sm') + 'Вдвох</button><button class="btn soft sm" data-act="random">' + ic('shuffle', 'sm') + 'Що подивитись?</button></span>' : '') + '</div>';
+    if (total) h += lstatsHtml(status, all);
     // ПК: «Вийшло нове» і «Скоро» живуть тут, а не на головній
     if (isDesktop() && status === 'watching') { var wk = newsHtml() + soonHtml(); if (wk) h += '<div class="week">' + wk + '</div>'; }
     if (!total) {
@@ -714,12 +756,15 @@
     bar += '<div class="tools"><select data-change="time" aria-label="Час">' + [['', 'Будь-який час'], ['90', 'До 90 хв'], ['120', '90 хв – 2 год'], ['121', 'Понад 2 год']].map(function (o) { return '<option value="' + o[0] + '"' + ((f.time || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select><select data-change="sort" aria-label="Сортування">' + F.SORTS_FOR[status].map(function (k) { return '<option value="' + k + '"' + (f.sort === k ? ' selected' : '') + '>' + esc(F.SORTS[k]) + '</option>'; }).join('') + '</select></div>';
     var oc = status === 'want' ? F.oldCount('want') : 0;
     if (oc || f.old) bar += '<button type="button" class="chip' + (f.old ? ' on' : '') + '" data-act="oldf" aria-pressed="' + !!f.old + '">' + ic('clock', 'sm') + 'Давно лежить ' + oc + '</button>';
+    var lv = libView();
+    bar += '<div class="vtog" role="group" aria-label="Вигляд">' + [['grid', 'grid', 'Плитки'], ['list', 'list', 'Список']].map(function (v) { return '<button type="button" data-act="libview" data-v="' + v[0] + '" aria-pressed="' + (lv === v[0]) + '" aria-label="' + v[2] + '" title="' + v[2] + '">' + ic(v[1], 'sm') + '</button>'; }).join('') + '</div>';
     h += '<div class="fbar">' + bar + '</div>';
     var gs = F.genres(status, f.col ? { col: f.col } : f.two ? { two: true } : f.fam ? { fam: true } : HD());
     if (gs.length > 1) h += '<div class="chips" role="group" aria-label="Жанри"><button class="chip' + (!f.genre ? ' on' : '') + '" data-act="genre" data-genre="">Усі жанри</button>' + gs.slice(0, 14).map(function (g) { return '<button class="chip' + (f.genre === g.name ? ' on' : '') + '" data-act="genre" data-genre="' + esc(g.name) + '">' + esc(F.genreUk(g.name)) + ' ' + g.count + '</button>'; }).join('') + '</div>';
     if (!items.length && who === 'fam' && f.age) return h + emptyHtml('home', 'Для такого віку нічого немає', 'Оберіть старший вік або «Будь-який».');
     if (!items.length && f.col) return h + emptyHtml('film', 'У цій добірці тут порожньо', 'Відкрийте картку фільму і в розділі «Добірки» додайте його сюди.');
     if (!items.length) return h + (who === 'two' || who === 'fam' ? emptyHtml(who === 'two' ? 'heart' : 'home', who === 'two' ? 'Для перегляду вдвох тут порожньо' : 'Для перегляду сім’єю тут порожньо', 'Відкрийте картку фільму і в розділі «Добірки» позначте «' + (who === 'two' ? 'Для двох' : 'Сімейні') + '».') : emptyHtml('film', 'За цим фільтром порожньо', 'Змініть тип, жанр чи час.'));
+    if (lv === 'list') return h + '<div class="lrows">' + items.map(function (it, i) { return lrowHtml(it, status, i); }).join('') + '</div>';
     return h + '<div class="' + (status === 'seen' ? 'stubs' : 'grid') + '">' + items.map(function (it, i) { var c = cardHtml(it, i, status); return status === 'watching' ? '<div class="cardwrap">' + c + '<button class="fin" data-act="finish" data-id="' + it.id + '" aria-label="Завершив: ' + esc(it.titleUk || it.title) + '">' + ic('check', 'sm') + 'Завершив</button></div>' : c; }).join('') + '</div>';
   }
 
@@ -822,7 +867,7 @@
   }
   function renderMore() {
     var s = F.stats(), hasKey = !!F.keyOf();
-    var h = '<div class="page-h"><h1>Ще</h1></div>';
+    var h = '<div class="page-h"><h1>' + (isDesktop() ? 'Налаштування' : 'Ще') + '</h1></div>';
     h += statusHtml();
     var xm = true; try { xm = localStorage.getItem('kinoman_xmas') !== '0'; } catch (e) { /* без збереження */ }
     h += '<section class="panel"><h2>Новорічне оформлення</h2><p class="sub" style="margin:0 0 10px">Гірлянда над меню й шапка Санти з 1 грудня до 14 січня.</p><button class="btn ghost sm" data-act="xmastoggle">' + (xm ? 'Вимкнути' : 'Увімкнути') + '</button></section>';
@@ -1918,6 +1963,7 @@
         location.reload(); break;
       }
       case 'ltype': ui.lists[ui.tab].type = el.dataset.type; render(); break;
+      case 'libview': try { localStorage.setItem('kinoman_libview', el.dataset.v === 'list' ? 'list' : 'grid'); } catch (e) { /* без збереження */ } render(); break;
       case 'genre': ui.lists[ui.tab].genre = el.dataset.genre; render(); break;
       case 'random': {
         if (F.list('want', HD(ui.lists.want)).length >= 2) openWheel(); else { var p = F.randomPick('want', HD(ui.lists.want)); if (p) openSheet(p.id); } break;
