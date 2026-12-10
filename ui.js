@@ -319,7 +319,7 @@
     var it = w[0];
     if (it) {
       var nx = F.nextForMe(it), nm = epName(it, nx), tot = (it.seasonEps || {})[nx.s] || 0;
-      tiles.push('<article class="dash ticket"><div class="tk-main"><div class="dh">Далі за планом' + (w.length > 1 ? '<button class="more-link" data-act="tab" data-tab="watching">Усі ' + w.length + '</button>' : '') + '</div>' +
+      tiles.push('<article class="dash dtk"><div class="tk-main"><div class="dh">Далі за планом' + (w.length > 1 ? '<button class="more-link" data-act="tab" data-tab="watching">Усі ' + w.length + '</button>' : '') + '</div>' +
         '<button class="tk-it" data-act="open" data-id="' + it.id + '"><span class="poster">' + (it.poster ? '<img src="' + esc(it.poster) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<span class="ph">' + esc(it.title) + '</span>') + '</span><span class="tk-t"><b>' + esc(it.titleUk || it.title) + '</b><span>' + (nm ? '«' + esc(nm) + '»' : 'Серія ' + nx.e) + '</span><span class="m">' + (tot ? nx.e + ' з ' + tot + ' у сезоні' : 'Сезон ' + nx.s) + '</span></span></button>' +
         '<div class="tk-a"><button class="btn sm" data-act="markep" data-id="' + it.id + '" data-s="' + nx.s + '" data-e="' + nx.e + '">' + ic('check', 'sm') + 'Переглянув</button><button class="btn ghost sm" data-act="open" data-id="' + it.id + '">Усі серії</button></div></div>' +
         '<div class="tk-stub" aria-label="Сезон ' + nx.s + ', серія ' + nx.e + '"><span>Сезон</span><b>' + ('0' + nx.s).slice(-2) + '</b><span>Серія</span><b>' + ('0' + nx.e).slice(-2) + '</b><i class="bc" aria-hidden="true"></i></div></article>');
@@ -870,7 +870,7 @@
   function dlRow(k, v) { return v ? '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>' : ''; }
   function seasonBlock(sh, it, lib) {
     if (it.type !== 'series' || !it.totalSeasons) return '';
-    var n = sh.season, h = '<h2>Сезони й серії</h2><div class="seasons" role="group" aria-label="Сезони">';
+    var n = sh.season, h = '<h2 id="s-eps">Сезони й серії</h2><div class="seasons" role="group" aria-label="Сезони">';
     for (var i = 1; i <= it.totalSeasons; i++) h += '<button type="button" data-act="season" data-n="' + i + '" aria-pressed="' + (n === i) + '">' + i + '</button>';
     h += '</div>';
     if (!n) return h + '<p class="sub">Оберіть сезон, щоб побачити серії й відмічати переглянуті.</p>';
@@ -1101,7 +1101,7 @@
   function castBlock(sh, lib) {
     if (!F.tmdbKeyOf()) return '<div class="notice">' + ic('film') + '<div><b>Актори з фото й схожі фільми</b><div class="sub">Додайте безкоштовний ключ TMDB у розділі «Ще», і тут з’являться склад, ролі та добірка схожого.</div><p style="margin:10px 0 0"><button class="btn sm" data-act="sheet-more">Додати ключ TMDB</button></p></div></div>';
     var ex = sh.extras || {}, cast = lib && lib.cast.length ? lib.cast : (ex.data && ex.data.cast) || [];
-    if (cast.length) return '<h2>Актори</h2><div class="strip">' + cast.map(function (c) {
+    if (cast.length) return '<h2 id="s-cast">Актори</h2><div class="strip">' + cast.map(function (c) {
       return '<button class="person"' + (c.id ? ' data-act="person" data-pid="' + c.id + '" data-name="' + esc(c.name) + '" data-photo="' + esc(c.photo) + '"' : ' disabled') + '><span class="pic"><span class="ph">' + esc(initials(c.name)) + '</span>' + (c.photo ? '<img src="' + esc(F.tmdbImg(c.photo, 'w185')) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + '</span><b>' + esc(c.name) + '</b>' + (c.character ? '<span>' + esc(c.character) + '</span>' : '') + '</button>';
     }).join('') + '</div>';
     if (ex.loading) return '<h2>Актори</h2><div class="strip" role="status" aria-label="Завантажуємо акторів">' + skPeople(6) + '</div>';
@@ -1111,10 +1111,33 @@
   function recsBlock(sh, lib) {
     var ex = sh.extras || {}, recs = lib && lib.recs.length ? lib.recs : (ex.data && ex.data.recs) || [];
     if (!recs.length) return '';
-    return '<h2>Схожі фільми й серіали</h2><div class="strip">' + recs.map(function (r) {
+    return '<h2 id="s-recs">Схожі фільми й серіали</h2><div class="strip">' + recs.map(function (r) {
       return '<button class="rec" data-act="rec" data-mt="' + r.mt + '" data-tid="' + r.tid + '"><span class="poster"><span class="ph">' + esc(r.title) + '</span>' + (r.poster ? '<img src="' + esc(F.tmdbImg(r.poster, 'w185')) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + '</span><span class="name">' + esc(r.title) + '</span><span class="yr">' + esc(r.year) + (r.mt === 'tv' ? ', серіал' : '') + '</span></button>';
     }).join('') + '</div>';
   }
+  // кільце оцінки: заповнення за відсотком, значення всередині
+  function ringHtml(cls, pct, val, name, sub) {
+    var p = pct == null ? 0 : Math.max(0, Math.min(100, Math.round(pct)));
+    return '<div class="score ring ' + cls + '"><span class="rg"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="rb" cx="20" cy="20" r="17"/>' + (pct != null ? '<circle class="rf" cx="20" cy="20" r="17" pathLength="100" stroke-dasharray="' + p + ' 100"/>' : '') + '</svg><b class="v">' + esc(val) + '</b></span><span class="rt"><b class="n">' + esc(name) + '</b><span>' + sub + '</span></span></div>';
+  }
+  // меню розділів картки: прилипає під час прокрутки
+  function secNav(sh, lib, it) {
+    var ex = sh.extras && sh.extras.data, a = [['s-top', 'Огляд']];
+    if (it.type === 'series' && it.totalSeasons) a.push(['s-eps', 'Серії']);
+    if ((lib && lib.cast.length) || (ex && ex.cast && ex.cast.length)) a.push(['s-cast', 'Актори']);
+    if ((lib && lib.recs.length) || (ex && ex.recs && ex.recs.length)) a.push(['s-recs', 'Схожі']);
+    if (it.director || it.writer || it.actors || it.released || it.country || it.language || it.awards) a.push(['s-info', 'Деталі']);
+    return '<nav class="secnav" aria-label="Розділи картки"><div class="sn-in">' + a.map(function (x, i) { return '<button type="button" data-act="secgo" data-s="' + x[0] + '"' + (i ? '' : ' aria-current="true"') + '>' + x[1] + '</button>'; }).join('') + '</div></nav>';
+  }
+  function secSpy() {
+    var sc = $('.sheet', sheetRoot), nav = sc && $('.secnav', sc); if (!nav) return;
+    var lim = nav.getBoundingClientRect().bottom + 40, cur = '';
+    Array.prototype.forEach.call(nav.querySelectorAll('button'), function (b) { var t = document.getElementById(b.dataset.s); if (t && t.getBoundingClientRect().top <= lim) cur = b.dataset.s; });
+    if (!cur) { var f = nav.querySelector('button'); cur = f && f.dataset.s; }
+    if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4) { var bs = nav.querySelectorAll('button'), lb = bs[bs.length - 1], lt = lb && document.getElementById(lb.dataset.s); if (lt && lt.getBoundingClientRect().top < sc.getBoundingClientRect().bottom) cur = lb.dataset.s; }
+    Array.prototype.forEach.call(nav.querySelectorAll('button'), function (b) { if (b.dataset.s === cur) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+  }
+  var spyT = 0;
   function sheetHtml() {
     if (ui.sheet.cal) return calHtml();
     var sh = ui.sheet;
@@ -1132,12 +1155,13 @@
     var r = it.ratings, tr = sheetTr(sh, lib, it), age = F.ageOf(it);
     var bk = isDesktop() ? F.backOf(it.id) : '';
     if (lib) needBack(lib, function () { if (ui.sheet === sh) renderSheet(); });
-    var h = hdr + '<div class="hero glow' + (bk ? ' has-back' : '') + '" style="--h:' + hue(it.id) + '">' + (bk ? '<div class="bd" style="background-image:url(\'' + esc(F.tmdbImg(bk, 'w1280')) + '\')"></div>' : '') + '<div class="bg" style="' + (it.poster ? 'background-image:url(\'' + esc(it.poster) + '\')' : '') + '"></div><div class="in">' + posterHtml(it.poster, it.title) + '<div class="info"><h3>' + esc(tr.titleUk || it.title) + '</h3><div class="meta">' + (tr.titleUk && tr.titleUk !== it.title ? esc(it.title) + '<br>' : '') + esc(typeLabel(it.type)) + (it.year ? ', ' + esc(it.year) : '') + (it.runtime ? '<br>' + esc(F.fmtMinutes(it.runtime)) + (it.type === 'series' ? ' за серію' : '') : '') + (it.rated && age == null ? '<br>' + esc(it.rated) : '') + '</div>' + (age != null ? '<div class="agerow">' + ageBadge(it) + '<span>' + esc(AGE_TXT[age]) + '</span></div>' : '') + '</div></div></div><div class="body">';
-    h += '<div class="scores"><div class="score imdb"><div class="v">' + (r.imdb != null ? r.imdb.toFixed(1) + '<small>/10</small>' : '—') + '</div><div class="n">IMDb' + (r.votes ? ', ' + esc(r.votes) : '') + '</div></div>' +
-      '<div class="score ' + scoreClass('rt', r.rt) + '"><div class="v">' + (r.rt != null ? r.rt + '<small>%</small>' : '—') + '</div><div class="n">Rotten Tomatoes</div></div>' +
-      '<div class="score ' + scoreClass('meta', r.meta) + '"><div class="v">' + (r.meta != null ? r.meta + '<small>/100</small>' : '—') + '</div><div class="n">Metacritic</div></div></div>';
-    h += watchRow(sh, lib, it, tr);
-    if (it.genre.length) h += '<div class="tags">' + it.genre.map(function (g) { return '<span class="tag">' + esc(F.genreUk(g)) + '</span>'; }).join('') + '</div>';
+    var h = hdr + '<div class="hero glow' + (bk ? ' has-back' : '') + '" style="--h:' + hue(it.id) + '">' + (bk ? '<div class="bd" style="background-image:url(\'' + esc(F.tmdbImg(bk, 'w1280')) + '\')"></div>' : '') + '<div class="bg" style="' + (it.poster ? 'background-image:url(\'' + esc(it.poster) + '\')' : '') + '"></div>' + (r.imdb != null ? stampHtml(r.imdb.toFixed(1), 'IMDb', 'Оцінка глядачів') : '') + '<div class="in">' + posterHtml(it.poster, it.title) + '<div class="info"><div class="ttl"><h3>' + twoTone(tr.titleUk || it.title) + '</h3>' + (tr.titleUk && tr.titleUk !== it.title ? '<div class="orig">' + esc(it.title) + '</div>' : '') +
+      '<div class="meta hm">' + [typeLabel(it.type), it.year, it.runtime ? F.fmtMinutes(it.runtime) + (it.type === 'series' ? ' за серію' : '') : '', it.rated && age == null ? it.rated : ''].filter(Boolean).map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('<i aria-hidden="true"></i>') + '</div>' + (age != null ? '<div class="agerow">' + ageBadge(it) + '<span>' + esc(AGE_TXT[age]) + '</span></div>' : '') + '</div>' +
+      (it.genre.length ? '<div class="tags htags">' + it.genre.map(function (g) { return '<span class="tag">' + esc(F.genreUk(g)) + '</span>'; }).join('') + '</div>' : '') + watchRow(sh, lib, it, tr) + '</div></div></div>';
+    h += secNav(sh, lib, it) + '<div class="body">';
+    h += '<div class="scores rings" id="s-top">' + ringHtml('imdb', r.imdb != null ? r.imdb * 10 : null, r.imdb != null ? r.imdb.toFixed(1) : '—', 'IMDb', r.votes ? esc(r.votes) + ' голосів' : 'оцінка глядачів') +
+      ringHtml(scoreClass('rt', r.rt), r.rt, r.rt != null ? r.rt + '%' : '—', 'Rotten Tomatoes', 'оцінка критиків') +
+      ringHtml(scoreClass('meta', r.meta), r.meta, r.meta != null ? String(r.meta) : '—', 'Metacritic', 'зведена оцінка') + '</div>';
     var seen = !!(lib && lib.status === 'seen');
     h += '<div class="ticket"><div class="tk-top">' + (seen ? '<span class="stamp' + (sh.stamp ? ' pop' : '') + '">ПЕРЕГЛЯНУТО</span>' : '') +
       '<div class="status">' + [['want', 'heart', 'Обране'], ['watching', 'play', 'Дивлюсь'], ['seen', 'eye', 'Переглянуто']].map(function (c) { var on = !!(lib && lib.status === c[0]); return '<button class="btn ghost' + (on ? ' on' : '') + '" data-act="status" data-st="' + c[0] + '" aria-pressed="' + on + '">' + ic(c[1], 'sm') + '<span>' + c[2] + '</span></button>'; }).join('') + '</div>';
@@ -1151,7 +1175,7 @@
     h += '</div></div>';
     if (it.plot) {
       var showUk = tr.plotUk && !sh.showOrig;
-      h += '<h2>Сюжет</h2><p class="plot">' + esc(showUk ? tr.plotUk : it.plot) + '</p>';
+      h += '<h2 id="s-plot">Сюжет</h2><p class="plot">' + esc(showUk ? tr.plotUk : it.plot) + '</p>';
       if (tr.plotUk) h += '<p style="margin:0"><button class="btn ghost sm" data-act="toggle-orig">' + (showUk ? 'Показати оригінал' : 'Показати переклад') + '</button></p>';
       else if (sh.translating) h += skWait('Перекладаємо', 4);
       else h += '<p style="margin:0"><button class="btn ghost sm" data-act="translate">' + ic('sparkle', 'sm') + 'Перекласти українською</button></p>' + (sh.trError ? '<p class="er-t" role="status" style="margin:8px 0 0">' + esc(sh.trError) + '</p>' : '');
@@ -1161,7 +1185,7 @@
     h += colBlock(lib);
     h += castBlock(sh, lib);
     var dl = dirRow(it) + dlRow('Сценарій', it.writer) + dlRow('У ролях', (lib && lib.cast.length) || (sh.extras && sh.extras.data && sh.extras.data.cast.length) ? '' : it.actors) + dlRow('Вихід', F.dateUk(it.released)) + dlRow('Країна', F.countryUk(it.country)) + dlRow('Мова', F.langUk(it.language)) + dlRow('Нагороди', it.awards);
-    if (dl) h += '<dl class="dl">' + dl + '</dl>';
+    if (dl) h += '<h2 id="s-info">Деталі</h2><dl class="dl">' + dl + '</dl>';
     h += nextBlock(sh, lib, it);
     h += seasonBlock(sh, it, lib);
     h += marLink(sh, lib);
@@ -1208,6 +1232,7 @@
     var old = $('.sheet', sheetRoot), top = old ? old.scrollTop : 0, again = !!old;
     sheetRoot.innerHTML = '<div class="scrim' + (again ? ' static' : '') + '" data-act="scrim"><div class="sheet' + (ui.sheet.wheel ? ' wheel-sheet' : '') + '" role="dialog" aria-modal="true" aria-label="' + esc(ui.sheet.person ? ui.sheet.person.name : ui.sheet.wheel ? 'Колесо' : ui.sheet.duo ? 'Вечір удвох' : ui.sheet.coll ? ui.sheet.coll.title : (ui.sheet.item || ui.sheet.brief || {}).title || 'Картка') + '">' + sheetHtml() + '</div></div>';
     var n = $('.sheet', sheetRoot); if (n && top) n.scrollTop = top;
+    if (n && $('.secnav', n)) { n.addEventListener('scroll', function () { if (!spyT) spyT = requestAnimationFrame(function () { spyT = 0; secSpy(); }); }, { passive: true }); secSpy(); }
     document.body.style.overflow = 'hidden';
     fitGrids();
     histSync();
@@ -1860,6 +1885,11 @@
         sh2.translating = false; if (ui.sheet === sh2) { renderSheet(); render(); } break;
       }
       case 'season': loadSeasonNow(Number(el.dataset.n)); break;
+      case 'secgo': {
+        var ssc = $('.sheet', sheetRoot), stg = document.getElementById(el.dataset.s), snv = ssc && $('.secnav', ssc);
+        if (ssc && stg) ssc.scrollTo({ top: el.dataset.s === 's-top' ? 0 : ssc.scrollTop + stg.getBoundingClientRect().top - ssc.getBoundingClientRect().top - (snv ? snv.offsetHeight : 0) - 24, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        break;
+      }
       case 'epjump': { var er = document.getElementById('ep-' + Math.floor(Number(el.dataset.e))); if (er) { er.scrollIntoView({ behavior: 'smooth', block: 'center' }); er.classList.remove('flash'); void er.offsetWidth; er.classList.add('flash'); } break; }
       case 'ep': {
         var it2 = sheetItem(); if (!it2) return;
