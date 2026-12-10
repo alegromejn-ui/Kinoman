@@ -254,6 +254,7 @@
   function shelvesHtml(defs) {
     var a = defs.map(shelfSection), all = mix();
     if (all || ui.homeMt !== 'tv') a.splice(Math.min(2, a.length), 0, sagaShelf(!all && ui.homeMt === 'toon'));
+    if (all) { a.splice(Math.min(1, a.length), 0, moodsHtml()); a.splice(Math.min(5, a.length), 0, weekFilm()); }
     return a.join('');
   }
   function shelfSection(def) {
@@ -279,6 +280,90 @@
     F.fetchBack(it).then(function (p) { if (p) done(); }, function () { /* без кадру теж добре */ });
   }
   function heroData(r) { return ' data-mt="' + r.mt + '" data-tid="' + r.tid + '" data-title="' + esc(r.title) + '" data-year="' + esc(r.year) + '" data-poster="' + esc(r.poster) + '" data-back="' + esc(r.back) + '"'; }
+  // ---------- Kinoman 2.0: декор головної ----------
+  var MON_N = ['січень', 'лютий', 'березень', 'квітень', 'травень', 'червень', 'липень', 'серпень', 'вересень', 'жовтень', 'листопад', 'грудень'];
+  function weekNo(d) { var t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())), n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); var y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / 86400000 + 1) / 7); }
+  // світлові відблиски, зерно плівки й вертикальний підпис тижня
+  function bbFx() { var d = new Date(FB.now()); return '<i class="leak l1" aria-hidden="true"></i><i class="leak l2" aria-hidden="true"></i><i class="grain" aria-hidden="true"></i><span class="vtxt" aria-hidden="true">Тиждень ' + weekNo(d) + ' · ' + MON_N[d.getMonth()] + ' ' + d.getFullYear() + ' · Kinoman</span>'; }
+  // золота печатка з рейтингом і написом по колу
+  function stampHtml(v, src, label) {
+    var t = (String(label || 'У тренді').toUpperCase() + ' ✦ ' + src + ' ' + v + ' ✦ ').replace(/\s+/g, ' ');
+    if (t.length < 30) t += t;
+    return '<div class="rstamp" aria-label="Рейтинг ' + esc(src) + ' ' + esc(v) + '"><svg viewBox="0 0 200 200" aria-hidden="true"><defs><path id="stc" d="M100 100 m-78 0 a78 78 0 1 1 156 0 a78 78 0 1 1 -156 0"/></defs><text textLength="486" lengthAdjust="spacing"><textPath href="#stc">' + esc(t) + '</textPath></text></svg><b>' + esc(v) + '</b><span>' + esc(src) + '</span></div>';
+  }
+  // назва у два кольори: до двокрапки білим, решта — переливом
+  function twoTone(t) {
+    t = String(t || ''); var i = t.indexOf(':'), w = t.split(' ');
+    if (i > 0 && i < t.length - 2) return '<span class="t1">' + esc(t.slice(0, i + 1)) + '</span> <span class="t2">' + esc(t.slice(i + 1).trim()) + '</span>';
+    if (w.length > 2) return '<span class="t1">' + esc(w[0]) + '</span> <span class="t2">' + esc(w.slice(1).join(' ')) + '</span>';
+    return '<span class="t2">' + esc(t) + '</span>';
+  }
+  // статистика за місяць: фільми за датою перегляду, серії за часом позначки
+  function monthStats() {
+    var d = new Date(FB.now()), from = new Date(d.getFullYear(), d.getMonth(), 1).getTime(), prev = new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime(), now = FB.now();
+    var cur = { min: 0, n: 0, g: {} }, old = { min: 0 };
+    var add = function (o, t, min, it) { if (t >= from && t <= now) { cur.min += min; cur.n++; (it.genre || []).slice(0, 1).forEach(function (g) { cur.g[g] = (cur.g[g] || 0) + 1; }); } else if (t >= prev && t < from) old.min += min; };
+    ['want', 'watching', 'seen'].forEach(function (st) {
+      F.list(st, { arch: true }).forEach(function (it) {
+        if (it.type === 'series') Object.keys(it.watched || {}).forEach(function (k) { var t = (it.wt || {})[k]; if (t) add(cur, t, it.runtime || 45, it); });
+        else if (it.seenAt) add(cur, it.seenAt, it.runtime || 105, it);
+      });
+    });
+    var top = Object.keys(cur.g).sort(function (a, b) { return cur.g[b] - cur.g[a]; })[0];
+    return { h: Math.round(cur.min / 60), n: cur.n, genre: top ? F.genreUk(top) : '', diff: Math.round((cur.min - old.min) / 60), hadOld: old.min > 0 };
+  }
+  function epName(it, nx) { var a = [it.nextAir, it.lastAir].filter(function (x) { return x && x.s === nx.s && x.e === nx.e && x.name; })[0]; return a ? a.name : ''; }
+  // ряд плиток під банером: наступна серія (квиток), що вийшло, статистика місяця
+  function dashHtml(noNews) {
+    var tiles = [], w = F.list('watching').filter(function (it) { return it.type === 'series' && F.nextForMe(it); });
+    var it = w[0];
+    if (it) {
+      var nx = F.nextForMe(it), nm = epName(it, nx), tot = (it.seasonEps || {})[nx.s] || 0;
+      tiles.push('<article class="dash ticket"><div class="tk-main"><div class="dh">Далі за планом' + (w.length > 1 ? '<button class="more-link" data-act="tab" data-tab="watching">Усі ' + w.length + '</button>' : '') + '</div>' +
+        '<button class="tk-it" data-act="open" data-id="' + it.id + '"><span class="poster">' + (it.poster ? '<img src="' + esc(it.poster) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<span class="ph">' + esc(it.title) + '</span>') + '</span><span class="tk-t"><b>' + esc(it.titleUk || it.title) + '</b><span>' + (nm ? '«' + esc(nm) + '»' : 'Серія ' + nx.e) + '</span><span class="m">' + (tot ? nx.e + ' з ' + tot + ' у сезоні' : 'Сезон ' + nx.s) + '</span></span></button>' +
+        '<div class="tk-a"><button class="btn sm" data-act="markep" data-id="' + it.id + '" data-s="' + nx.s + '" data-e="' + nx.e + '">' + ic('check', 'sm') + 'Переглянув</button><button class="btn ghost sm" data-act="open" data-id="' + it.id + '">Усі серії</button></div></div>' +
+        '<div class="tk-stub" aria-label="Сезон ' + nx.s + ', серія ' + nx.e + '"><span>Сезон</span><b>' + ('0' + nx.s).slice(-2) + '</b><span>Серія</span><b>' + ('0' + nx.e).slice(-2) + '</b><i class="bc" aria-hidden="true"></i></div></article>');
+    }
+    var nw = F.newEpisodes().map(function (x) { return { item: x.item, t: 'Сезон ' + x.ep.s + ' · Серія ' + x.ep.e, d: x.days }; }).concat(F.newSeasons().map(function (x) { return { item: x.item, t: 'Новий сезон ' + x.s, d: Math.max(0, x.days) }; })).sort(function (a, b) { return a.d - b.d; });
+    if (nw.length && !noNews) tiles.push('<article class="dash news2"><div class="dh">Вийшло нове' + (nw.length > 3 ? '<button class="more-link" data-act="cal">Усі ' + nw.length + '</button>' : '') + '</div><div class="nl2">' + nw.slice(0, 3).map(function (x) {
+      return '<button class="nrow2" data-act="open" data-id="' + x.item.id + '"><span class="poster">' + (x.item.poster ? '<img src="' + esc(x.item.poster) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + '</span><span class="nt"><b>' + esc(x.item.titleUk || x.item.title) + '</b><span>' + esc(x.t) + '</span></span><em class="' + (x.d <= 0 ? 'live' : x.d === 1 ? 'y' : '') + '">' + (x.d <= 0 ? 'сьогодні' : x.d === 1 ? 'вчора' : x.d + ' ' + plural(x.d, 'день', 'дні', 'днів')) + '</em></button>';
+    }).join('') + '</div></article>');
+    var ms = monthStats();
+    if (ms.n) {
+      var p = Math.max(8, Math.min(100, Math.round(ms.h / 40 * 100)));
+      tiles.push('<article class="dash reelt"><div class="dh">Цього місяця</div><div class="reelw"><div class="reel" style="--p:' + p + '%" aria-label="' + ms.h + ' ' + plural(ms.h, 'година', 'години', 'годин') + ' перегляду"><i></i><i></i><i></i><i></i><i></i><i></i><b>' + ms.h + '<small>год</small></b></div><div class="rstat"><div><b>' + ms.n + '</b><span>' + plural(ms.n, 'фільм чи серія', 'фільми й серії', 'фільмів і серій') + '</span></div>' + (ms.genre ? '<div><b>' + esc(ms.genre) + '</b><span>найчастіший жанр</span></div>' : '') + (ms.hadOld ? '<div><b>' + (ms.diff >= 0 ? '+' : '−') + Math.abs(ms.diff) + ' год</b><span>до минулого місяця</span></div>' : '') + '</div></div></article>');
+    }
+    return tiles.length ? '<div class="dashrow n' + tiles.length + '">' + tiles.join('') + '</div>' : '';
+  }
+  // біжучий рядок, як табло кінотеатру: найближчі серії й прем’єри
+  function tickerHtml() {
+    var today = F.today(), tm = isoAdd(today, 1), lim = isoAdd(today, 7), items = [];
+    F.newEpisodes().filter(function (x) { return x.days <= 0; }).forEach(function (x) { items.push({ d: today, t: (x.item.titleUk || x.item.title) + ' · S' + x.ep.s + 'E' + x.ep.e, id: x.item.id }); });
+    calEntries().filter(function (x) { return x.date >= today && x.date <= lim; }).forEach(function (x) { items.push({ d: x.date, t: (x.item.titleUk || x.item.title) + (x.label ? ' · ' + x.label : ''), id: x.fol ? '' : x.item.id }); });
+    if (items.length < 2) return '';
+    var lab = function (d) { if (d === today) return 'Сьогодні'; if (d === tm) return 'Завтра'; var p = d.split('-'); return Number(p[2]) + ' ' + MON_S[Number(p[1]) - 1]; };
+    var last = '', h = '';
+    items.slice(0, 14).forEach(function (x) { if (x.d !== last) { h += '<b>' + lab(x.d) + '</b>'; last = x.d; } h += (x.id ? '<button data-act="open" data-id="' + x.id + '">' : '<span>') + esc(x.t) + (x.id ? '</button>' : '</span>') + '<i>✦</i>'; });
+    return '<div class="ticker" role="marquee" aria-label="Найближчі серії й прем’єри"><div class="tk-in">' + h + '<span aria-hidden="true" class="tk-rep">' + h.replace(/<button[^>]*>/g, '<span>').replace(/<\/button>/g, '</span>') + '</span></div></div>';
+  }
+  // «Настрій вечора»: великі плитки, натискання відкриває підбірку за жанром
+  var MOOD_T = [['Затишне', '10749', 330, 30], ['Адреналін', '28', 8, 40], ['Посміятися', '35', 48, 90], ['Подумати', '18', 205, 260], ['Мурашки', '27', 280, 350], ['Інші світи', '878', 175, 230]];
+  function moodsHtml() {
+    if (!F.tmdbKeyOf()) return '';
+    return '<section class="shelf moodsec"><div class="shelf-h"><h2>Настрій вечора</h2><span class="sub">Підбірка в один натиск</span></div><div class="moods">' + MOOD_T.map(function (m) { return '<button class="mood" data-act="moodgo" data-g="' + m[1] + '" style="--a:' + m[2] + ';--b:' + m[3] + '"><i class="orb" aria-hidden="true"></i><i class="orb o2" aria-hidden="true"></i><b>' + m[0] + '</b><span>' + esc((GENRES.filter(function (g) { return g[0] === m[1]; })[0] || ['', ''])[1]) + '</span>' + ic('right', 'go') + '</button>'; }).join('') + '</div></section>';
+  }
+  // «Тиждень прем’єр»: сім днів на кіноплівці
+  function weekFilm() {
+    var today = F.today(), ev = calEntries().filter(function (x) { return x.date >= today && x.date <= isoAdd(today, 6); });
+    if (!ev.length) return '';
+    var days = [0, 1, 2, 3, 4, 5, 6].map(function (i) { return isoAdd(today, i); });
+    return '<section class="shelf weeksec"><div class="shelf-h"><h2>Тиждень прем’єр</h2><span class="shelf-acts"><button class="more-link" data-act="cal">Календар</button></span></div><div class="film"><div class="week7">' + days.map(function (d, i) {
+      var p = d.split('-'), e = ev.filter(function (x) { return x.date === d; });
+      return '<div class="d7' + (i === 0 ? ' today' : '') + '"><div class="d7h"><b>' + Number(p[2]) + '</b><span>' + (i === 0 ? 'Сьогодні' : WD_S[isoDow(d)]) + '</span></div>' + e.slice(0, 3).map(function (x) {
+        return '<button class="ev7 k-' + (x.kind || 'ep') + '"' + calAct(x) + '><span class="poster">' + (x.item.poster ? '<img src="' + esc(x.item.poster) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + '</span><span class="st"><b>' + esc(x.item.titleUk || x.item.title) + '</b><span>' + esc(x.label) + '</span></span></button>';
+      }).join('') + (e.length > 3 ? '<button class="more-link" data-act="cal">ще ' + (e.length - 3) + '</button>' : '') + '</div>';
+    }).join('') + '</div></div></section>';
+  }
   function heroCat() {
     var def = homeDefs()[0], st = def && shelfState(def);
     var picks = st && st.items ? vis(st.items).filter(function (r) { return r.back && !(F.isNope(r.mt, r.tid) && !F.tmdbStatus(r.mt, r.tid)); }).slice(0, 5) : [];
@@ -289,10 +374,11 @@
     var meta = [r.mt === 'tv' ? 'Серіал' : ui.homeMt === 'toon' && !mix() ? 'Мультфільм' : 'Фільм', r.year].filter(Boolean).join(', ');
     var add = s && ST_IC[s] ? '<span class="bb-st">' + ic(ST_IC[s][0], 'sm') + ST_IC[s][1] + '</span>' : '<button class="btn ghost" data-act="catadd"' + d + '>' + ic('plus', 'sm') + 'В обране</button>';
     ui.heroN = picks.length;
-    var th = picks.length > 1 ? '<ol class="bb-q" aria-label="' + esc(def.title) + '">' + picks.map(function (x, i) { return '<li><button type="button" data-act="heropick" data-i="' + i + '" aria-pressed="' + (i === ix) + '"><b>' + (i + 1) + '</b><span>' + esc(x.title) + '</span>' + (i === ix ? '<i class="bb-pr"></i>' : '') + '</button></li>'; }).join('') + '</ol>' : '';
+    var th = picks.length > 1 ? '<ol class="bb-q" aria-label="' + esc(def.title) + '">' + picks.map(function (x, i) { return '<li><button type="button" data-act="heropick" data-i="' + i + '" aria-pressed="' + (i === ix) + '" aria-label="' + esc(x.title) + '"><span class="fr"' + (x.poster ? ' style="background-image:url(\'' + esc(F.tmdbImg(x.poster, 'w154')) + '\')"' : '') + '></span><b>' + ('0' + (i + 1)).slice(-2) + '</b><span>' + esc(x.title) + '</span>' + (i === ix ? '<i class="bb-pr"></i>' : '') + '</button></li>'; }).join('') + '</ol>' : '';
+    var rv = im != null ? im.toFixed(1) : r.vote ? r.vote.toFixed(1) : '', rs = im != null ? 'IMDb' : 'TMDB';
     setAmb(F.tmdbImg(r.poster, 'w92'), r.tid, true);
     var hk = def.id + ':' + r.tid, still = ui.heroLast === hk; ui.heroLast = hk;
-    return '<section class="bb' + (still ? ' still' : '') + '" data-hero aria-label="' + esc(def.title) + '"><div class="bb-img" style="background-image:url(\'' + esc(isDesktop() ? F.tmdbImg(r.back, 'w1280') : F.tmdbImg(r.poster || r.back, 'w780')) + '\')"></div><div class="bb-in"><p class="bb-l">' + esc(def.title) + '</p><h2 class="bb-t">' + esc(r.title) + '</h2><p class="bb-m">' + pill + '<span>' + esc(meta) + '</span></p>' + (r.plot ? '<p class="bb-p">' + esc(r.plot) + '</p>' : '') +
+    return '<section class="bb' + (still ? ' still' : '') + '" data-hero aria-label="' + esc(def.title) + '"><div class="bb-img" style="background-image:url(\'' + esc(isDesktop() ? F.tmdbImg(r.back, 'w1280') : F.tmdbImg(r.poster || r.back, 'w780')) + '\')"></div>' + bbFx() + (rv ? stampHtml(rv, rs, def.title) : '') + '<div class="bb-in"><p class="bb-l">' + esc(def.title) + '</p><h2 class="bb-t">' + twoTone(r.title) + '</h2><p class="bb-m">' + pill + '<span>' + esc(meta) + '</span></p>' + (r.plot ? '<p class="bb-p">' + esc(r.plot) + '</p>' : '') +
       '<div class="bb-a"><button class="btn" data-act="cat"' + d + '>Детальніше</button>' + add + '</div></div>' + th + '</section>';
   }
   function heroMine() {
@@ -323,6 +409,7 @@
     }
     var h = heroHtml(); if (!h) h = '<div class="nohero"></div>';
     if (!key) return h + '<div class="notice">' + ic('film') + '<div><b>Каталог потребує ключ TMDB</b><div class="sub">З ним тут з’являться добірки, великий банер і кадри з фільмів. Ключ безкоштовний, його вставляють у налаштуваннях.</div><p style="margin:10px 0 0"><button class="btn sm" data-act="tab" data-tab="more">Додати ключ TMDB</button></p></div></div>';
+    if (all) h += dashHtml() + tickerHtml();
     h += adviceHtml() + bar;
     ensureShelves();
     if (!all && (toon || mt === 'tv')) h += '<section class="shelf studios"><div class="shelf-h"><h2>' + (toon ? 'Студії' : 'Студії й канали') + '</h2></div><div class="chips" role="group">' + F.studios(mt).map(function (s) { return '<button type="button" class="chip" data-act="studio" data-id="' + s.id + '">' + esc(s.name) + '</button>'; }).join('') + '</div></section>';
@@ -354,11 +441,12 @@
     var mine = ui.homeView === 'mine';
     h += '<div class="hv" role="tablist" aria-label="Головна">' + [['mine', 'Моє'], ['cat', 'Каталог']].map(function (v) { return '<button type="button" role="tab" data-act="homeview" data-v="' + v[0] + '" aria-selected="' + (ui.homeView === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>';
     if (mine) {
-      var body0 = newsHtml() + shelfHtml('Дивлюсь зараз', F.list('watching').slice(0, 12), 'watching') + marSection() + soonHtml() + calEntry() + folShelf() + F.colList().map(function (c) { return plainShelf(c.name, F.colItems(c.id)); }).join('');
+      var body0 = dashHtml(true) + newsHtml() + shelfHtml('Дивлюсь зараз', F.list('watching').slice(0, 12), 'watching') + marSection() + soonHtml() + calEntry() + folShelf() + F.colList().map(function (c) { return plainShelf(c.name, F.colItems(c.id)); }).join('');
       return h + (body0 || emptyHtml('play', 'Тут буде те, що ви дивитесь', 'Нові серії, найближчі прем’єри й заплановані перегляди з’являться тут. Почніть з каталогу.', '<p><button class="btn" data-act="homeview" data-v="cat">Відкрити каталог</button></p>'));
     }
     h += heroHtml();
     h += adviceHtml();
+    if (ui.homeMt !== 'toon' && !ui.homeGenre) h += moodsHtml();
     if (F.tmdbKeyOf()) h += '<button class="marentry" data-act="marfind">' + ic('film', 'sm') + '<span><b>Кіномарафони</b><span>Франшизи по порядку: «Володар перснів», Marvel, «Гаррі Поттер»…</span></span>' + ic('right', 'sm') + '</button>';
     var mt = ui.homeMt, toon = mt === 'toon';
     h += '<div class="seg cat-seg" role="group" aria-label="Каталог">' + F.CATS.map(function (t) { return '<button type="button" data-act="hometype" data-mt="' + t[0] + '" aria-pressed="' + (mt === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>';
@@ -1636,6 +1724,7 @@
       case 'heropick': ui.heroIx = Number(el.dataset.i) || 0; paintHero(); break;
       case 'spot': openSpot(); break;
       case 'xmastoggle': { var xo = true; try { xo = localStorage.getItem('kinoman_xmas') !== '0'; localStorage.setItem('kinoman_xmas', xo ? '0' : '1'); } catch (e) { /* без збереження */ } xmasInit(); render(); break; }
+      case 'moodgo': ui.deskAll = false; ui.homeMt = 'movie'; ui.homeGenre = el.dataset.g || ''; ui.homeView = 'cat'; ui.heroIx = 0; ui.heroKey = ''; setTab('home'); break;
       case 'deskmenu': ui.deskMenu = !ui.deskMenu; paintTabs(); break;
       case 'cal': if (ui.sheet && !ui.sheet.wheel) pushCurrent(); else ui.stack = []; ui.sheet = { cal: true }; renderSheet(); calLoadMore(); if (ui.calMode === 'all') premLoad(); break;
       case 'calmode': ui.calMode = el.dataset.m === 'all' ? 'all' : ''; if (ui.calMode === 'all') premLoad(); renderSheet(); break;
