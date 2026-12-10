@@ -1052,51 +1052,6 @@
   }
   function openDuo() { ui.duo = { a: [], b: [], max: 0, type: '' }; ui.sheet = { duo: true }; ui.stack = []; renderSheet(); }
 
-  // ---------- Картинка для поширення ----------
-  function loadImg(src) {
-    return new Promise(function (res) {
-      if (!src || !/^https:\/\//.test(src)) return res(null);
-      var im = new Image(), done = false, fin = function (v) { if (!done) { done = true; res(v); } };
-      im.crossOrigin = 'anonymous'; im.onload = function () { fin(im); }; im.onerror = function () { fin(null); };
-      setTimeout(function () { fin(null); }, 6000); im.src = src;
-    });
-  }
-  async function shareFilmImage(id) {
-    var it = F.getItem(id); if (!it) return;
-    try { if (document.fonts && document.fonts.load) await Promise.all([document.fonts.load('800 80px "Sofia Sans Extra Condensed"'), document.fonts.load('600 40px Onest')]); } catch (e) { /* стандартний шрифт */ }
-    var im = await loadImg(it.poster);
-    var c = document.createElement('canvas'); c.width = 1080; c.height = 1350; var g = c.getContext('2d'); if (!g) { toast('Телефон не дав створити картинку.'); return; }
-    var hu = hue(it.id), bg = g.createLinearGradient(0, 0, 1080, 1350); bg.addColorStop(0, 'hsl(' + hu + ' 55% 18%)'); bg.addColorStop(1, '#0C0A12'); g.fillStyle = bg; g.fillRect(0, 0, 1080, 1350);
-    var D = '"Sofia Sans Extra Condensed", "Onest", system-ui, sans-serif', B = '"Onest", system-ui, sans-serif', name = it.titleUk || it.title;
-    var px = 80, py = 80, pw = 480, ph = 720;
-    g.save(); g.beginPath(); if (g.roundRect) g.roundRect(px, py, pw, ph, 28); else g.rect(px, py, pw, ph); g.clip();
-    if (im) { var sc = Math.max(pw / im.width, ph / im.height), w = im.width * sc, h2 = im.height * sc; g.drawImage(im, px + (pw - w) / 2, py + (ph - h2) / 2, w, h2); }
-    else { g.fillStyle = 'hsl(' + hu + ' 50% 28%)'; g.fillRect(px, py, pw, ph); g.fillStyle = '#F3EEF6'; g.font = '800 48px ' + D; wrapText(g, name, px + 30, py + 300, pw - 60, 58, 4); }
-    g.restore();
-    var x = 620, y = 150;
-    g.fillStyle = '#F5C518'; g.font = '900 120px ' + D; g.fillText(it.ratings.imdb != null ? it.ratings.imdb.toFixed(1) : '—', x, y + 80); g.fillStyle = '#9D95AE'; g.font = '600 32px ' + B; g.fillText('IMDb', x, y + 130);
-    if (it.myRating) { g.fillStyle = '#FF4F8B'; g.font = '900 120px ' + D; g.fillText(String(it.myRating), x, y + 330); g.fillStyle = '#9D95AE'; g.font = '600 32px ' + B; g.fillText('моя оцінка з 10', x, y + 380); }
-    if (it.ratings.rt != null) { g.fillStyle = '#F3EEF6'; g.font = '800 54px ' + D; g.fillText(it.ratings.rt + '%', x, y + (it.myRating ? 500 : 330)); g.fillStyle = '#9D95AE'; g.font = '600 32px ' + B; g.fillText('Rotten Tomatoes', x, y + (it.myRating ? 548 : 378)); }
-    g.fillStyle = '#F3EEF6'; g.font = '800 64px ' + D; var ny = wrapText(g, name, 80, 930, 920, 76, 3);
-    g.fillStyle = '#9D95AE'; g.font = '600 36px ' + B; g.fillText([String(it.year || '').slice(0, 4), it.genre.slice(0, 3).map(F.genreUk).join(', ')].filter(Boolean).join('  |  '), 80, ny + 20);
-    if (it.note) { g.fillStyle = '#F3EEF6'; g.font = 'italic 600 38px ' + B; wrapText(g, '«' + it.note.replace(/\s+/g, ' ').slice(0, 140) + (it.note.length > 140 ? '…' : '') + '»', 80, ny + 90, 920, 52, 3); }
-    g.fillStyle = '#FF4F8B'; g.beginPath(); g.arc(92, 1262, 12, 0, 7); g.fill(); g.fillStyle = '#F3EEF6'; g.font = '800 40px ' + D; g.fillText('Kinoman', 120, 1276);
-    c.toBlob(async function (blob) {
-      if (!blob) { toast('Не вдалося зберегти картинку.'); return; }
-      var fn = 'kinoman-' + it.id + '.png', file = null; try { file = new File([blob], fn, { type: 'image/png' }); } catch (e) { /* старий браузер */ }
-      try { if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
-      var url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = fn; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-      toast(im ? 'Картинку збережено' : 'Картинку збережено без постера');
-    }, 'image/png');
-  }
-  function wrapText(g, text, x, y, maxW, lh, maxLines) {
-    var words = String(text).split(/\s+/), line = '', n = 0;
-    for (var i = 0; i < words.length; i++) {
-      var t = line ? line + ' ' + words[i] : words[i];
-      if (g.measureText(t).width > maxW && line) { if (++n >= maxLines) { line += '…'; break; } g.fillText(line, x, y); y += lh; line = words[i]; } else line = t;
-    }
-    g.fillText(line, x, y); return y + lh;
-  }
   function colsChart(title, arr) {
     var mx = Math.max.apply(null, arr.map(function (x) { return x.n; })); if (!(mx > 0)) return '';
     return '<h3 class="ch">' + title + '</h3><div class="cols" role="img" aria-label="' + esc(title + ': ' + arr.map(function (x) { return x.k + ' ' + x.n; }).join(', ')) + '">' + arr.map(function (x) { return '<div class="col"><span class="cn">' + (x.n || '') + '</span><i style="height:' + (x.n ? Math.max(6, Math.round(x.n / mx * 100)) : 2) + '%"></i><span class="ck">' + esc(x.k) + '</span></div>'; }).join('') + '</div>';
@@ -1236,8 +1191,6 @@
     h += marLink(sh, lib);
     h += recsBlock(sh, lib);
     h += '<div class="actions"><a class="btn ghost sm" href="https://www.imdb.com/title/' + esc(it.id) + '/" target="_blank" rel="noopener">' + ic('link', 'sm') + 'Відкрити в IMDb</a>';
-    h += '<button class="btn ghost sm" data-act="sharelink">' + ic('upload', 'sm') + 'Надіслати посилання</button>';
-    if (lib) h += '<button class="btn ghost sm" data-act="shareimg" data-id="' + esc(lib.id) + '">' + ic('download', 'sm') + 'Картинка' + '</button>';
     if (lib) h += '<button class="btn ghost sm" data-act="refresh"' + (sh.refreshing ? ' disabled' : '') + '>' + ic('refresh', 'sm') + (sh.refreshing ? 'Оновлюємо…' : 'Оновити рейтинги') + '</button><button class="btn danger sm" data-act="remove">' + ic('trash', 'sm') + 'Видалити зі списків</button>';
     if (lib) h += '<button class="btn ghost sm" data-act="arch" data-on="' + (lib.arch ? '' : '1') + '">' + ic('archive', 'sm') + (lib.arch ? 'Повернути з архіву' : 'В архів') + '</button>';
     h += '</div>';
@@ -1849,13 +1802,6 @@
         renderSheet(); break;
       }
       case 'dir': { hideSugg(); pushCurrent(); openPerson({ id: 0, name: el.dataset.name || '', photo: '' }); break; }
-      case 'sharelink': {
-        var lid = ui.sheet && ui.sheet.id; if (!F.isId(lid)) break;
-        var li = sheetItem(), lt = li ? (li.titleUk || li.title) + (li.year ? ' (' + String(li.year).slice(0, 4) + ')' : '') : 'Kinoman', lu = location.origin + location.pathname + '#f=' + lid;
-        if (navigator.share) { try { await navigator.share({ title: lt, text: lt, url: lu }); } catch (e) { /* передумали */ } }
-        else { try { await navigator.clipboard.writeText(lu); toast('Посилання скопійовано'); } catch (e) { toast('Не вдалося скопіювати посилання.'); } }
-        break;
-      }
       case 'bio': if (ui.sheet) { ui.sheet.bioOpen = !ui.sheet.bioOpen; renderSheet(); } break;
       case 'hgenre': ui.homeGenre = el.dataset.g; render(); break;
       case 'redisc': Object.keys(ui.dc).forEach(function (k) { if (ui.dc[k].error) delete ui.dc[k]; }); render(); break;
@@ -1881,7 +1827,6 @@
       case 'rencol': { var cur1 = F.colList().filter(function (c) { return c.id === el.dataset.c; })[0]; if (!cur1) return; var nn = window.prompt('Нова назва добірки', cur1.name); if (nn && nn.trim()) F.renameCol(cur1.id, nn); render(); break; }
       case 'delcol': { var cur2 = F.colList().filter(function (c) { return c.id === el.dataset.c; })[0]; if (!cur2) return; if (window.confirm('Видалити добірку «' + cur2.name + '»? Фільми лишаться у ваших списках.')) F.removeCol(cur2.id); render(); break; }
       case 'spin': spinWheel(); break;
-      case 'shareimg': shareFilmImage(el.dataset.id); break;
       case 'duo': openDuo(); break;
       case 'duog': { var w = el.dataset.who === 'b' ? 'b' : 'a', ix = ui.duo[w].indexOf(el.dataset.g); if (ix >= 0) ui.duo[w].splice(ix, 1); else ui.duo[w].push(el.dataset.g); renderSheet(); break; }
       case 'duom': ui.duo.max = Number(el.dataset.v) || 0; renderSheet(); break;
