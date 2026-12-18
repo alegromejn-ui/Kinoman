@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var KEY = 'kino_state_v1';
-  var VERSION = 'v87';
+  var VERSION = 'v88';
   var FB = window.FB = {
     fetch: function (u, o) { return window.fetch(u, o); },
     jsonp: jsonpRequest,
@@ -397,7 +397,7 @@
       if (drop && drop.indexOf(r.original_language) >= 0) return false;
       return !(skip && Array.isArray(r.genre_ids) && r.genre_ids.some(function (g) { return skip.indexOf(g) >= 0; }));
     }).map(function (r) {
-      var v = Number(r.vote_average); return { tid: Math.floor(r.id), mt: mt, title: clean(r.title || r.name), year: yearOf(r.release_date || r.first_air_date), poster: r.poster_path, vote: v > 0 ? round1(v) : null, back: imgPath(r.backdrop_path), plot: clean(r.overview).slice(0, 420) };
+      var v = Number(r.vote_average); return { tid: Math.floor(r.id), mt: mt, title: clean(r.title || r.name), year: yearOf(r.release_date || r.first_air_date), poster: r.poster_path, vote: v > 0 ? round1(v) : null, back: imgPath(r.backdrop_path), plot: clean(r.overview).slice(0, 420), g: Array.isArray(r.genre_ids) ? r.genre_ids.slice(0, 4).filter(function (x) { return x > 0; }) : [] };
     });
   }
   // Одна добірка, сторінка за сторінкою (до 10 сторінок, по ~20 фільмів)
