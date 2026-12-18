@@ -2095,6 +2095,8 @@
     ui.homeView = hv === 'mine' || hv === 'cat' ? hv : (F.list('watching').length || F.newEpisodes().length || F.newSeasons().length || F.marathons().length || F.upcoming().length || F.colList().length ? 'mine' : 'cat');
     setTimeout(function () { autoSync(true); }, 800);
     setTimeout(function () { F.refreshFollowed(8).then(function (n) { if (n) render(); }, function () { /* без інтернету */ }); }, 4000);
+    var upRun = function () { F.refreshUpcoming(6).then(function (n) { if (n && !ui.sheet) render(); }, function () { /* без інтернету */ }); };
+    setTimeout(upRun, 9000); setInterval(function () { if (document.visibilityState === 'visible') upRun(); }, 3 * 3600000);
     setTimeout(function () { if (F.tmdbKeyOf()) F.refreshSeries(6).then(function (n) { if (n) render(); }, function () { /* без інтернету */ }).then(function () { return F.fillTmdbIds(8); }).then(function (n) { if (n) render(); }, function () { /* без інтернету */ }); warmPosters(); }, 2500);
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') { clearTimeout(syncTimer); autoSync(true); } else autoSync(false); });
     document.addEventListener('click', function (e) {
