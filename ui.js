@@ -667,6 +667,13 @@
   }
 
   // ---------- Списки ----------
+  // підпис дати виходу для того, що ще не вийшло
+  function relLabel(it) {
+    var r = F.relDate(it);
+    if (r) { var q = r.split('-'), d = Math.round((Date.parse(r + 'T00:00:00Z') - Date.parse(F.ymd(FB.now()) + 'T00:00:00Z')) / 86400000); return d <= 0 ? 'Виходить сьогодні' : d === 1 ? 'Вийде завтра' : d <= 30 ? 'Вийде через ' + d + ' ' + plural(d, 'день', 'дні', 'днів') : 'Вийде ' + Number(q[2]) + ' ' + MON_S[Number(q[1]) - 1] + ' ' + q[0]; }
+    var y = parseInt(String(it.year || ''), 10);
+    return y ? 'Очікується ' + y : 'Дата невідома';
+  }
   function cardHtml(it, i, status) {
     var img = it.poster ? '<img src="' + esc(it.poster) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' : '';
     var st = ' style="--h:' + hue(it.id) + ';--i:' + i + '"', nm = esc(it.titleUk || it.title);
@@ -684,7 +691,7 @@
     if (it.myRating) b += '<span class="me" title="Моя оцінка">' + it.myRating + '</span>';
     else if (it.type === 'series' && F.watchedCount(it)) b += '<span class="done">' + F.watchedCount(it) + ' еп.</span>';
     var nx = status === 'watching' ? F.nextForMe(it) : null;
-    return '<button class="card glow"' + st + ' data-act="open" data-id="' + it.id + '"><span class="poster"><span class="ph">' + esc(it.title) + '</span>' + img + '<span class="badge">' + b + '</span><span class="over"><span class="name">' + nm + '</span><span class="yr">' + esc(it.year) + '</span>' + (nx ? '<span class="nx">Далі ' + F.epCode(nx) + '</span>' : '') + '</span></span></button>';
+    return '<button class="card glow"' + st + ' data-act="open" data-id="' + it.id + '"><span class="poster"><span class="ph">' + esc(it.title) + '</span>' + img + '<span class="badge">' + b + '</span><span class="over"><span class="name">' + nm + '</span><span class="yr">' + esc(it.year) + '</span>' + (nx ? '<span class="nx">Далі ' + F.epCode(nx) + '</span>' : '') + (status === 'want' && F.isUpcoming(it) ? '<span class="nx rel">' + esc(relLabel(it)) + '</span>' : '') + '</span></span></button>';
   }
   // ---------- Полиця 2.0 ----------
   function libView() { try { return localStorage.getItem('kinoman_libview') === 'list' ? 'list' : 'grid'; } catch (e) { return 'grid'; } }
@@ -698,11 +705,12 @@
       tile(ms.h, 'год за екраном цього місяця');
       if (ms.genre) tile(ms.genre, 'жанр місяця', 'txt');
     } else if (status === 'want') {
-      var mins = all.reduce(function (a, it) { return a + (it.type === 'series' ? 0 : (it.runtime || 0)); }, 0), pl = all.filter(function (it) { return it.planAt; }).length;
+      var mins = all.reduce(function (a, it) { return a + (it.type === 'series' || F.isUpcoming(it) ? 0 : (it.runtime || 0)); }, 0), pl = all.filter(function (it) { return it.planAt; }).length;
       tile(all.length, plural(all.length, 'позиція', 'позиції', 'позицій'));
       tile(Math.round(mins / 60), 'год фільмів, щоб усе побачити');
       tile(pl, plural(pl, 'заплановано', 'заплановано', 'заплановано'));
-      var oc = F.oldCount('want'); if (oc) tile(oc, 'давно лежать', 'hot');
+      var up = all.filter(function (it) { return F.isUpcoming(it); }).length; if (up) tile(up, plural(up, 'ще не вийшов', 'ще не вийшли', 'ще не вийшли'), 'hot');
+      var oc = F.oldCount('want'); if (oc) tile(oc, 'давно лежать');
     } else {
       var avg = F.stats().avgMine;
       tile(all.length, plural(all.length, 'переглянутий', 'переглянуті', 'переглянутих'));
@@ -718,7 +726,8 @@
     var w = ser ? F.watchedCount(it) : 0, nx = status === 'watching' && ser ? F.nextForMe(it) : null;
     var sub = [typeLabel(it.type), it.year, (it.genre || []).slice(0, 2).map(F.genreUk).join(', ')].filter(Boolean).join(' · ');
     var extra = '';
-    if (ser && tot && w && status !== 'want') extra = '<span class="lp"><i style="width:' + Math.min(100, Math.round(100 * w / tot)) + '%"></i></span><span class="lpn">' + w + ' з ' + tot + ' серій' + (nx ? ' · далі ' + F.epCode(nx) : '') + '</span>';
+    if (status === 'want' && F.isUpcoming(it)) extra = '<span class="lpn relt">' + esc(relLabel(it)) + '</span>';
+    else if (ser && tot && w && status !== 'want') extra = '<span class="lp"><i style="width:' + Math.min(100, Math.round(100 * w / tot)) + '%"></i></span><span class="lpn">' + w + ' з ' + tot + ' серій' + (nx ? ' · далі ' + F.epCode(nx) : '') + '</span>';
     else if (nx) extra = '<span class="lpn">Далі ' + F.epCode(nx) + '</span>';
     else if (status === 'seen' && it.seenAt) extra = '<span class="lpn">Переглянуто ' + esc(new Date(it.seenAt).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' })) + '</span>';
     else if (it.planAt) extra = '<span class="lpn">Заплановано на ' + esc(F.dateUk(it.planAt)) + '</span>';
@@ -764,8 +773,16 @@
     if (!items.length && who === 'fam' && f.age) return h + emptyHtml('home', 'Для такого віку нічого немає', 'Оберіть старший вік або «Будь-який».');
     if (!items.length && f.col) return h + emptyHtml('film', 'У цій добірці тут порожньо', 'Відкрийте картку фільму і в розділі «Добірки» додайте його сюди.');
     if (!items.length) return h + (who === 'two' || who === 'fam' ? emptyHtml(who === 'two' ? 'heart' : 'home', who === 'two' ? 'Для перегляду вдвох тут порожньо' : 'Для перегляду сім’єю тут порожньо', 'Відкрийте картку фільму і в розділі «Добірки» позначте «' + (who === 'two' ? 'Для двох' : 'Сімейні') + '».') : emptyHtml('film', 'За цим фільтром порожньо', 'Змініть тип, жанр чи час.'));
-    if (lv === 'list') return h + '<div class="lrows">' + items.map(function (it, i) { return lrowHtml(it, status, i); }).join('') + '</div>';
-    return h + '<div class="' + (status === 'seen' ? 'stubs' : 'grid') + '">' + items.map(function (it, i) { var c = cardHtml(it, i, status); return status === 'watching' ? '<div class="cardwrap">' + c + '<button class="fin" data-act="finish" data-id="' + it.id + '" aria-label="Завершив: ' + esc(it.titleUk || it.title) + '">' + ic('check', 'sm') + 'Завершив</button></div>' : c; }).join('') + '</div>';
+    var soonI = [];
+    if (status === 'want') {
+      soonI = items.filter(function (it) { return F.isUpcoming(it); }).sort(function (a, b) { var x = F.relDate(a) || (String(a.year || '9999').slice(0, 4) + '-12-31'), y = F.relDate(b) || (String(b.year || '9999').slice(0, 4) + '-12-31'); return x < y ? -1 : x > y ? 1 : 0; });
+      if (soonI.length) items = items.filter(function (it) { return !F.isUpcoming(it); });
+    }
+    var soonH = soonI.length ? '<div class="sec-h relh"><h2>Ще не вийшли<small class="cnt">' + soonI.length + '</small></h2><span class="sub">Чекають на прем’єру, у «Що подивитись?» не потрапляють</span></div>' + (lv === 'list' ? '<div class="lrows">' + soonI.map(function (it, i) { return lrowHtml(it, status, i); }).join('') + '</div>' : '<div class="grid">' + soonI.map(function (it, i) { return cardHtml(it, i, status); }).join('') + '</div>') : '';
+    var nowH = soonI.length && items.length ? '<div class="sec-h relh"><h2>Можна дивитись<small class="cnt">' + items.length + '</small></h2></div>' : '';
+    if (!items.length && soonI.length) return h + soonH;
+    if (lv === 'list') return h + nowH + '<div class="lrows">' + items.map(function (it, i) { return lrowHtml(it, status, i); }).join('') + '</div>' + soonH;
+    return h + nowH + '<div class="' + (status === 'seen' ? 'stubs' : 'grid') + '">' + items.map(function (it, i) { var c = cardHtml(it, i, status); return status === 'watching' ? '<div class="cardwrap">' + c + '<button class="fin" data-act="finish" data-id="' + it.id + '" aria-label="Завершив: ' + esc(it.titleUk || it.title) + '">' + ic('check', 'sm') + 'Завершив</button></div>' : c; }).join('') + '</div>' + soonH;
   }
 
   // ---------- Ще ----------
@@ -1084,7 +1101,7 @@
   }
 
   function openWheel() {
-    var all = F.list('want', HD(ui.lists.want)).slice(); for (var i = all.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = all[i]; all[i] = all[j]; all[j] = t; }
+    var all = F.list('want', HD(ui.lists.want)).filter(function (it) { return !F.isUpcoming(it); }); for (var i = all.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = all[i]; all[i] = all[j]; all[j] = t; }
     ui.sheet = { wheel: { items: all.slice(0, 10), from: 0, spinning: false, pick: null } }; ui.stack = []; renderSheet();
   }
   function spinWheel() {
@@ -1911,7 +1928,7 @@
       case 'libview': try { localStorage.setItem('kinoman_libview', el.dataset.v === 'list' ? 'list' : 'grid'); } catch (e) { /* без збереження */ } render(); break;
       case 'genre': ui.lists[ui.tab].genre = el.dataset.genre; render(); break;
       case 'random': {
-        if (F.list('want', HD(ui.lists.want)).length >= 2) openWheel(); else { var p = F.randomPick('want', HD(ui.lists.want)); if (p) openSheet(p.id); } break;
+        if (F.list('want', HD(ui.lists.want)).filter(function (it) { return !F.isUpcoming(it); }).length >= 2) openWheel(); else { var p = F.randomPick('want', HD(ui.lists.want)); if (p) openSheet(p.id); } break;
       }
       case 'testkey': {
         ui.keyMsg = { ok: true, text: 'Перевіряємо…' }; render();

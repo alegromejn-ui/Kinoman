@@ -1379,3 +1379,11 @@ h2 .cnt{font:600 13px/1 var(--font);color:var(--muted);margin-left:8px;letter-sp
   .lrow .lfin:hover{color:var(--ink);background:rgba(255,255,255,.06)}
   .vtog button:not([aria-pressed="true"]):hover{color:var(--ink)}
 }
+
+/* ---------- v87: «Обрані» — окремо те, що ще не вийшло ---------- */
+.relh{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;gap:4px 14px;margin:26px 0 12px}
+.relh h2{margin:0}
+.relh .sub{font-size:13px;color:var(--muted)}
+.relh:first-of-type{margin-top:6px}
+.card .nx.rel{background:var(--grad);color:#fff}
+.lpn.relt{color:var(--cy,#22D3EE)}

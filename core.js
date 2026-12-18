@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var KEY = 'kino_state_v1';
-  var VERSION = 'v86';
+  var VERSION = 'v87';
   var FB = window.FB = {
     fetch: function (u, o) { return window.fetch(u, o); },
     jsonp: jsonpRequest,
@@ -949,7 +949,7 @@
     var m = {}; list(status, o).forEach(function (it) { it.genre.forEach(function (g) { m[g] = (m[g] || 0) + 1; }); });
     return Object.keys(m).sort(function (a, b) { return m[b] - m[a] || a.localeCompare(b); }).map(function (g) { return { name: g, count: m[g] }; });
   }
-  function randomPick(status, o) { var a = list(status, o); return a.length ? a[Math.floor(Math.random() * a.length)] : null; }
+  function randomPick(status, o) { var a = list(status, o).filter(function (it) { return !isUpcoming(it); }); return a.length ? a[Math.floor(Math.random() * a.length)] : null; }
   function stats() {
     var seen = list('seen', { arch: true }), want = list('want'), watching = list('watching'); var rated = seen.filter(function (it) { return it.myRating; });
     var minutes = 0;
@@ -1044,6 +1044,16 @@
   // ---------- Новинки й календар ----------
   function ymd(t) { var d = new Date(t); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function releasedIso(str) { var m = /^(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})$/.exec(String(str || '').trim()); if (!m || !MONTHS[m[2]]) return ''; var mi = Object.keys(MONTHS).indexOf(m[2]) + 1; return m[3] + '-' + ('0' + mi).slice(-2) + '-' + ('0' + m[1]).slice(-2); }
+  // Ще не вийшло: прем'єра в майбутньому або дати ще немає, а рік — цей чи наступні
+  function relDate(it) { return releasedIso(it && it.released); }
+  function isUpcoming(it) {
+    if (!it) return false;
+    var r = relDate(it), today = ymd(FB.now());
+    if (r) return r > today;
+    var y = parseInt(String(it.year || ''), 10), cy = new Date(FB.now()).getFullYear();
+    if (!y) return true;
+    return y > cy || (y === cy && (!it.ratings || it.ratings.imdb == null));
+  }
   function daysBetween(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
   // Вийшла серія, якої ви ще не відмічали (за останні 45 днів)
   function newEpisodes() {
@@ -1106,6 +1116,7 @@
   function duoPick(a, b, maxMin, type) {
     var out = [];
     list('want').forEach(function (it) {
+      if (isUpcoming(it)) return;
       if (type === 'movie' || type === 'series') { if (it.type !== type) return; }
       if (maxMin && (!it.runtime || it.runtime > maxMin)) return;
       var ma = !a.length || it.genre.some(function (g) { return a.indexOf(g) >= 0; }), mb = !b.length || it.genre.some(function (g) { return b.indexOf(g) >= 0; });
@@ -1430,7 +1441,7 @@
 
   Object.assign(FB, {
     VERSION: VERSION, changeSeq: function () { return saveSeq; }, init: init, on: on, save: save, isSaveFailed: function () { return saveFailed; },
-    newEpisodes: newEpisodes, newSeasons: newSeasons, hasNewSeason: hasNewSeason, skipSeason: skipSeason, markEpisodeSeen: markEpisodeSeen, upcoming: upcoming, refreshSeries: refreshSeries, duoPick: duoPick, records: records, ymd: ymd,
+    isUpcoming: isUpcoming, relDate: relDate, newEpisodes: newEpisodes, newSeasons: newSeasons, hasNewSeason: hasNewSeason, skipSeason: skipSeason, markEpisodeSeen: markEpisodeSeen, upcoming: upcoming, refreshSeries: refreshSeries, duoPick: duoPick, records: records, ymd: ymd,
     discover: discover, person: person, findPerson: findPerson, ageOf: ageOf, followed: followed, isFollowed: isFollowed, setFollow: setFollow, refreshFollowed: refreshFollowed, folUpcoming: folUpcoming, advise: advise, findTmdb: findTmdb, colList: colList, addQuery: addQuery, queries: queries, clearQueries: clearQueries, status: status, recapOptions: recapOptions, recapOf: recapOf, aiRecap: aiRecap, imdbFor: imdbFor, isNope: isNope, setNope: setNope, nopeCount: nopeCount, clearNope: clearNope, toggleTwo: toggleTwo, toggleFam: toggleFam, hideGrpOn: hideGrpOn, setHideGrp: setHideGrp, aiReview: aiReview, reviewOf: reviewOf, addCol: addCol, renameCol: renameCol, removeCol: removeCol, toggleCol: toggleCol, colItems: colItems, nextForMe: nextForMe, epCode: epCode, yearStats: yearStats, syncOf: syncOf, setSync: setSync, syncNow: syncNow, mergeIn: mergeIn,
     collName: collName, tmdbCollection: tmdbCollection, searchMarathons: searchMarathons, aiMarathon: aiMarathon, saveMarathon: saveMarathon, removeMarathon: removeMarathon, marathons: marathons, marathonOf: marathonOf,
     setArch: setArch, archived: archived, oldCount: oldCount, SORTS_FOR: SORTS_FOR,
