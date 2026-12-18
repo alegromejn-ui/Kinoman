@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var KEY = 'kino_state_v1';
-  var VERSION = 'v89';
+  var VERSION = 'v90';
   var FB = window.FB = {
     fetch: function (u, o) { return window.fetch(u, o); },
     jsonp: jsonpRequest,
@@ -52,7 +52,7 @@
       tmdbId: Number(x.tmdbId) > 0 ? Math.floor(Number(x.tmdbId)) : 0, mt: x.mt === 'tv' ? 'tv' : x.mt === 'movie' ? 'movie' : '', cast: cleanCast(x.cast), recs: cleanRecs(x.recs),
       titleUk: String(x.titleUk || '').slice(0, 200), plotUk: String(x.plotUk || '').slice(0, 2500),
       trailer: /^[\w-]{11}$/.test(String(x.trailer || '')) ? String(x.trailer) : '', seasonEps: cleanSeasonEps(x.seasonEps), nextAir: cleanNextAir(x.nextAir), lastAir: cleanNextAir(x.lastAir), planAt: /^\d{4}-\d{2}-\d{2}$/.test(String(x.planAt || '')) ? String(x.planAt) : '', tvStatus: String(x.tvStatus || '').slice(0, 40), arch: !!x.arch, tcoll: x.tcoll && Number(x.tcoll.id) > 0 && String(x.tcoll.name || '').trim() ? { id: Math.floor(Number(x.tcoll.id)), name: String(x.tcoll.name).trim().slice(0, 80) } : null, seasonAir: cleanSeasonAir(x.seasonAir), doneS: Math.max(0, Math.min(100, Math.floor(Number(x.doneS)) || 0)),
-      relT: /^\d{4}-\d{2}-\d{2}$/.test(String(x.relT || '')) ? String(x.relT) : '', xv: Number(x.xv) || 0, exAt: Number(x.exAt) || 0, cols: Array.isArray(x.cols) ? x.cols.map(String).filter(function (c) { return /^c[\w]{1,24}$/.test(c); }).slice(0, 50) : [],
+      relT: /^\d{4}-\d{2}-\d{2}$/.test(String(x.relT || '')) ? String(x.relT) : '', relV: Number(x.relV) || 0, xv: Number(x.xv) || 0, exAt: Number(x.exAt) || 0, cols: Array.isArray(x.cols) ? x.cols.map(String).filter(function (c) { return /^c[\w]{1,24}$/.test(c); }).slice(0, 50) : [],
       two: !!x.two, fam: !!x.fam, status: x.status === 'seen' ? 'seen' : x.status === 'watching' ? 'watching' : 'want', myRating: my, note: String(x.note || '').slice(0, 1000),
       addedAt: Number(x.addedAt) || 0, seenAt: Number(x.seenAt) || 0, updatedAt: Number(x.updatedAt) || 0, fetchedAt: Number(x.fetchedAt) || 0,
       seasons: seasons, watched: watched, wt: wt
@@ -241,6 +241,17 @@
     return null;
   }
   function yearOf(d) { var m = /^(\d{4})/.exec(String(d || '')); return m ? m[1] : ''; }
+  // Дата виходу фільму: прокат чи стрімінг в Україні, інакше в США, інакше основна дата TMDB
+  // (OMDb часто лишає стару дату після перенесення прем'єри)
+  function regionRelease(d) {
+    var res = d && d.release_dates && Array.isArray(d.release_dates.results) ? d.release_dates.results : [];
+    var pick = function (cc) {
+      var r = res.filter(function (x) { return x && x.iso_3166_1 === cc; })[0], best = '';
+      ((r && r.release_dates) || []).forEach(function (x) { var t = Number(x && x.type), dt = String((x && x.release_date) || '').slice(0, 10); if ((t === 3 || t === 4 || t === 6) && /^\d{4}-\d{2}-\d{2}$/.test(dt) && (!best || dt < best)) best = dt; });
+      return best;
+    };
+    return pick('UA') || pick('US') || String((d && d.release_date) || '').slice(0, 10);
+  }
   async function tmdbExtras(it) {
     var f = await tmdb('/find/' + it.id, { external_source: 'imdb_id', language: 'uk-UA' });
     var movies = Array.isArray(f.movie_results) ? f.movie_results : [], tvs = Array.isArray(f.tv_results) ? f.tv_results : [];
@@ -248,7 +259,7 @@
     var hit = pickTv ? tvs[0] : movies[0];
     if (!hit || !(hit.id > 0)) return { none: true };
     var mt = pickTv ? 'tv' : 'movie';
-    var d = await tmdb('/' + mt + '/' + hit.id, { language: 'uk-UA', append_to_response: 'credits,recommendations,videos', include_video_language: 'uk,en,null' });
+    var d = await tmdb('/' + mt + '/' + hit.id, { language: 'uk-UA', append_to_response: 'credits,recommendations,videos' + (mt === 'movie' ? ',release_dates' : ''), include_video_language: 'uk,en,null' });
     setBack(it.id, d.backdrop_path || hit.backdrop_path);
     var cast = cleanCast(((d.credits && d.credits.cast) || []).slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).slice(0, 14).map(function (c) { return { id: c.id, name: c.name, character: c.character, photo: c.profile_path }; }));
     var recs = cleanRecs(((d.recommendations && d.recommendations.results) || []).filter(function (r) { return r && r.poster_path; }).slice(0, 14).map(function (r) { var rm = r.media_type === 'tv' || (!r.media_type && mt === 'tv') ? 'tv' : 'movie'; return { tid: r.id, mt: rm, title: r.title || r.name, year: yearOf(r.release_date || r.first_air_date), poster: r.poster_path }; }));
@@ -260,14 +271,14 @@
     var tvx = mt === 'tv' ? { seasonEps: cleanSeasonEps(seasonEps), nextAir: na ? cleanNextAir({ date: na.air_date, s: na.season_number, e: na.episode_number, name: na.name }) : null, tvStatus: String(d.status || '') } : { seasonEps: {}, nextAir: null, tvStatus: '' };
     var lastAir = mt === 'tv' && la ? cleanNextAir({ date: la.air_date, s: la.season_number, e: la.episode_number, name: la.name }) : null;
     var bc = mt === 'movie' && d.belongs_to_collection && d.belongs_to_collection.id > 0 && d.belongs_to_collection.name ? { id: Math.floor(d.belongs_to_collection.id), name: clean(d.belongs_to_collection.name).slice(0, 80) } : null;
-    var rd = String((mt === 'tv' ? d.first_air_date : d.release_date) || '');
-    return { xv: 3, relT: /^\d{4}-\d{2}-\d{2}$/.test(rd) ? rd : '', tcoll: bc, seasonAir: mt === 'tv' ? cleanSeasonAir(seasonAir) : {}, lastAir: lastAir, trailer: vids[0] ? vids[0].key : '', seasonEps: tvx.seasonEps, nextAir: tvx.nextAir, tvStatus: tvx.tvStatus, tmdbId: hit.id, mt: mt, titleUk: title && title !== it.title && /[Ѐ-ӿ]/.test(title) ? title : '', plotUk: /[Ѐ-ӿ]/.test(String(d.overview || '')) ? String(d.overview).trim().slice(0, 2500) : '', cast: cast, recs: recs };
+    var rd = mt === 'tv' ? String(d.first_air_date || '') : regionRelease(d);
+    return { xv: 3, relT: /^\d{4}-\d{2}-\d{2}$/.test(rd) ? rd : '', relV: 2, tcoll: bc, seasonAir: mt === 'tv' ? cleanSeasonAir(seasonAir) : {}, lastAir: lastAir, trailer: vids[0] ? vids[0].key : '', seasonEps: tvx.seasonEps, nextAir: tvx.nextAir, tvStatus: tvx.tvStatus, tmdbId: hit.id, mt: mt, titleUk: title && title !== it.title && /[Ѐ-ӿ]/.test(title) ? title : '', plotUk: /[Ѐ-ӿ]/.test(String(d.overview || '')) ? String(d.overview).trim().slice(0, 2500) : '', cast: cast, recs: recs };
   }
   function setExtras(id, ex) {
     var it = S.items[id]; if (!it || !ex || ex.none) return;
     it.tmdbId = ex.tmdbId; it.mt = ex.mt; it.cast = ex.cast; it.recs = ex.recs; it.trailer = ex.trailer || ''; it.seasonEps = ex.seasonEps || {}; it.nextAir = ex.nextAir || null; it.lastAir = ex.lastAir || null; it.tvStatus = ex.tvStatus || ''; it.seasonAir = ex.seasonAir || {}; it.tcoll = ex.tcoll || null; it.xv = ex.xv || 0; it.exAt = FB.now();
     if (it.status === 'seen' && it.type === 'series' && !it.doneS) it.doneS = airedSeason(it, it.seenAt);
-    if (ex.relT) it.relT = ex.relT;
+    if (ex.relT) { it.relT = ex.relT; it.relV = ex.relV || 0; }
     if (ex.titleUk && !it.titleUk) it.titleUk = ex.titleUk;
     if (ex.plotUk && !it.plotUk) it.plotUk = ex.plotUk;
     it.updatedAt = stamp(it.updatedAt); save(true);
@@ -1047,7 +1058,7 @@
   function ymd(t) { var d = new Date(t); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function releasedIso(str) { var m = /^(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})$/.exec(String(str || '').trim()); if (!m || !MONTHS[m[2]]) return ''; var mi = Object.keys(MONTHS).indexOf(m[2]) + 1; return m[3] + '-' + ('0' + mi).slice(-2) + '-' + ('0' + m[1]).slice(-2); }
   // Ще не вийшло: прем'єра в майбутньому або дати ще немає, а рік — цей чи наступні
-  function relDate(it) { return it ? releasedIso(it.released) || it.relT || '' : ''; }
+  function relDate(it) { return it ? (it.relV >= 2 && it.relT) || releasedIso(it.released) || it.relT || '' : ''; }
   function isUpcoming(it) {
     if (!it) return false;
     var r = relDate(it), today = ymd(FB.now());
@@ -1113,6 +1124,7 @@
       var due = list('want').filter(function (it) {
         var r = relDate(it); if (!(isUpcoming(it) || (r && r >= back && (!it.ratings || it.ratings.imdb == null)))) return false;
         var near = !r || Math.abs(Date.parse(r + 'T00:00:00Z') - now) < 14 * 86400000;
+        if (tmdbKeyOf() && (it.relV || 0) < 2) return true;
         return now - Math.max(it.fetchedAt || 0, it.exAt || 0) > (near ? 12 : 72) * 3600000;
       }).slice(0, max || 6);
       for (var i = 0; i < due.length && !(omOff && tmOff); i++) {

@@ -1237,7 +1237,7 @@
     h += recapBlock(sh, it, lib);
     h += colBlock(lib);
     h += castBlock(sh, lib);
-    var dl = dirRow(it) + dlRow('Сценарій', it.writer) + dlRow('У ролях', (lib && lib.cast.length) || (sh.extras && sh.extras.data && sh.extras.data.cast.length) ? '' : it.actors) + dlRow('Вихід', F.dateUk(it.released)) + dlRow('Країна', F.countryUk(it.country)) + dlRow('Мова', F.langUk(it.language)) + dlRow('Нагороди', it.awards);
+    var dl = dirRow(it) + dlRow('Сценарій', it.writer) + dlRow('У ролях', (lib && lib.cast.length) || (sh.extras && sh.extras.data && sh.extras.data.cast.length) ? '' : it.actors) + dlRow('Вихід', F.dateUk((lib && lib.relV >= 2 && lib.relT) || it.released)) + dlRow('Країна', F.countryUk(it.country)) + dlRow('Мова', F.langUk(it.language)) + dlRow('Нагороди', it.awards);
     if (dl) h += '<h2 id="s-info">Деталі</h2><dl class="dl">' + dl + '</dl>';
     h += nextBlock(sh, lib, it);
     h += seasonBlock(sh, it, lib);
@@ -1396,7 +1396,7 @@
     loadReview(false);
     var sh = ui.sheet; if (!sh || !F.tmdbKeyOf()) return; var it = sheetItem(); if (!it) return;
     var lib = F.getItem(it.id);
-    var fresh = lib && lib.xv >= 3 && (lib.type !== 'series' || FB.now() - lib.exAt < 86400000);
+    var fresh = lib && lib.xv >= 3 && (lib.type !== 'series' || FB.now() - lib.exAt < 86400000) && !(F.tmdbKeyOf() && lib.type !== 'series' && (lib.relV || 0) < 2 && F.isUpcoming(lib));
     if (!force && (fresh || (sh.extras && (sh.extras.data || sh.extras.loading || sh.extras.error)))) return;
     sh.extras = { loading: true, error: null, data: null }; renderSheet();
     try {
